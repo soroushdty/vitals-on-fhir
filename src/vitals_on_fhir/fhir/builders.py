@@ -114,7 +114,9 @@ def build_capability_statement() -> CapabilityStatement:
 
     Documents the read-only Observation / Patient / Device endpoints and the
     Observation search parameters supported by the API (``code``, ``date``,
-    ``_sort``, ``_count``). No write interactions are advertised.
+    ``_sort``, ``_count``). No write interactions are advertised. The
+    Observation resource lists, as ``supportedProfile``, the US Core profile of
+    each built-in vital sign, and the ``code`` parameter names their LOINC codes.
 
     Returns:
         A ``fhir.resources.R4B.capabilitystatement.CapabilityStatement``
@@ -122,6 +124,20 @@ def build_capability_statement() -> CapabilityStatement:
     """
     from fhir.resources.R4B.capabilitystatement import CapabilityStatement
 
+    from vitals_on_fhir.vitals import (
+        BloodPressure,
+        BodyTemperature,
+        BodyWeight,
+        HeartRate,
+        OxygenSaturation,
+    )
+
+    vitals = (HeartRate, OxygenSaturation, BloodPressure, BodyTemperature, BodyWeight)
+    codes = ", ".join(
+        f"{code} ({vital.__name__})"
+        for vital in vitals
+        for code in (vital.loinc_code, *vital.additional_loinc_codes)
+    )
     data: dict[str, object] = {
         "status": "active",
         "date": _CAPABILITY_STATEMENT_DATE,
@@ -138,6 +154,7 @@ def build_capability_statement() -> CapabilityStatement:
                 "resource": [
                     {
                         "type": "Observation",
+                        "supportedProfile": [vital.us_core_profile for vital in vitals],
                         "interaction": [
                             {"code": "read"},
                             {"code": "search-type"},
@@ -148,7 +165,8 @@ def build_capability_statement() -> CapabilityStatement:
                                 "type": "token",
                                 "documentation": (
                                     "Filter by 'code', 'system|code', '|code', "
-                                    "or 'system|', e.g. http://loinc.org|8867-4."
+                                    "or 'system|', e.g. http://loinc.org|8867-4. "
+                                    f"LOINC codes the server emits: {codes}."
                                 ),
                             },
                             {
