@@ -92,3 +92,18 @@ def test_unknown_date_is_recognised(fields: tuple[int, ...], unknown: bool) -> N
     assert timestamp_is_unknown(data, 0) is unknown
     if unknown:
         assert decode_timestamp(data, 0) is None
+
+
+@pytest.mark.parametrize(
+    ("year", "valid"),
+    [(1, False), (1000, False), (1581, False), (1582, True), (9999, True), (10000, False)],
+)
+def test_reserved_years_are_invalid(year: int, valid: bool) -> None:
+    """Only years 1582 to 9999 are valid (GSS 2026-09-09, §3.80); others are reserved."""
+    data = _field(year, 7, 4, 9, 30, 0)
+    result = decode_timestamp(data, 0, ZoneInfo("UTC"))
+
+    assert (result is not None) is valid
+    if valid:
+        assert result is not None and result.year == year
+    assert not timestamp_is_unknown(data, 0)  # reserved, not "unknown": dropped at DEBUG

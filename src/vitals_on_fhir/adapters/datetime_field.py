@@ -52,6 +52,11 @@ def timestamp_is_unknown(data: bytes, offset: int) -> bool:
     return year == 0 or data[offset + 2] == 0 or data[offset + 3] == 0
 
 
+# Valid years of the date-time field (GSS 2026-09-09, §3.80, Table 3.144).
+_MIN_YEAR = 1582
+_MAX_YEAR = 9999
+
+
 def decode_timestamp(data: bytes, offset: int, tz: tzinfo | None = None) -> datetime | None:
     """Decode the 7-byte org.bluetooth date-time at *offset* as a tz-aware datetime.
 
@@ -70,8 +75,9 @@ def decode_timestamp(data: bytes, offset: int, tz: tzinfo | None = None) -> date
 
     Returns ``None`` if the fields do not form a valid calendar date-time (the
     org.bluetooth date-time allows "unknown" fields encoded as zero, which are
-    not a usable timestamp). The caller must ensure at least seven bytes are
-    available at *offset*.
+    not a usable timestamp), or if the year is outside the valid range 1582 to
+    9999 (GSS 2026-09-09, §3.80, Table 3.144; other years are reserved). The
+    caller must ensure at least seven bytes are available at *offset*.
     """
     year = int.from_bytes(data[offset : offset + 2], byteorder="little", signed=False)
     month = data[offset + 2]
@@ -79,6 +85,8 @@ def decode_timestamp(data: bytes, offset: int, tz: tzinfo | None = None) -> date
     hour = data[offset + 4]
     minute = data[offset + 5]
     second = data[offset + 6]
+    if not _MIN_YEAR <= year <= _MAX_YEAR:
+        return None
     try:
         naive = datetime(year, month, day, hour, minute, second)  # noqa: DTZ001 - local by design
     except ValueError:
