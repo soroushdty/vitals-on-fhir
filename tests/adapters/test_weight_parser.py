@@ -13,12 +13,15 @@ Requirements: FR-WT-2, FR-WT-3, NFR-WT-6.
 
 from __future__ import annotations
 
+import logging
 import math
 from datetime import datetime
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from vitals_on_fhir.adapters import weight_parser
 from vitals_on_fhir.adapters.datetime_field import TIMESTAMP_SIZE
 from vitals_on_fhir.adapters.weight_parser import (
     WeightMeasurementParser,
@@ -253,6 +256,59 @@ def test_short_with_bmi_height_present_returns_none() -> None:
     """Flags declaring a BMI + height pair, but a payload missing it, is dropped (None)."""
     payload = bytes([_FLAG_BMI_HEIGHT_PRESENT]) + _encode_uint16(14000)
     assert WeightMeasurementParser(_DEVICE_ID).parse(payload) is None
+
+
+# --- 'Measurement Unsuccessful' (WSS v1.0.1 §3.2.1.2): weight 0xFFFF ----------
+
+_UNSUCCESSFUL = 0xFFFF
+
+
+@pytest.mark.parametrize("imperial", [False, True], ids=["si", "imperial"])
+def test_measurement_unsuccessful_returns_none(imperial: bool) -> None:
+    """A 0xFFFF weight means 'Measurement Unsuccessful', in either unit: no reading."""
+    payload = _weight_payload(raw=_UNSUCCESSFUL, imperial=imperial)
+    assert WeightMeasurementParser(_DEVICE_ID).parse(payload) is None
+
+
+@pytest.mark.parametrize("imperial", [False, True], ids=["si", "imperial"])
+def test_measurement_unsuccessful_with_timestamp_and_user_id_returns_none(
+    imperial: bool,
+) -> None:
+    """The spec still allows the timestamp and user ID with 0xFFFF; it is dropped all the same."""
+    payload = _weight_payload(
+        raw=_UNSUCCESSFUL,
+        imperial=imperial,
+        timestamp=(2026, 12, 2, 8, 30, 0),
+        user_id_present=True,
+    )
+    parser = WeightMeasurementParser(_DEVICE_ID, device_user_id=1)
+    assert parser.parse(payload) is None
+
+
+@pytest.mark.parametrize("imperial", [False, True], ids=["si", "imperial"])
+def test_measurement_unsuccessful_logged_at_debug_without_value(
+    imperial: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The drop is logged at DEBUG, with the byte length only and never the value."""
+    payload = _weight_payload(raw=_UNSUCCESSFUL, imperial=imperial)
+    with caplog.at_level(logging.DEBUG, logger=weight_parser.__name__):
+        WeightMeasurementParser(_DEVICE_ID).parse(payload)
+    records = [r for r in caplog.records if r.name == weight_parser.__name__]
+    assert len(records) == 1
+    assert records[0].levelno == logging.DEBUG
+    message = records[0].getMessage()
+    assert "Measurement Unsuccessful" in message
+    for leaked in ("65535", "0xFFFF", "0xffff", "327", "297"):
+        assert leaked not in message
+
+
+@pytest.mark.parametrize("imperial", [False, True], ids=["si", "imperial"])
+def test_largest_real_weight_still_parses(imperial: bool) -> None:
+    """0xFFFE is an ordinary weight; only 0xFFFF is the special value."""
+    payload = _weight_payload(raw=0xFFFE, imperial=imperial)
+    result = WeightMeasurementParser(_DEVICE_ID).parse(payload)
+    assert isinstance(result, BodyWeight)
+    assert math.isclose(result.value, scale_weight(0xFFFE, imperial=imperial))
 
 
 # --- Task 2.4: Property 3 — well-formed build → parse round-trip -------------
