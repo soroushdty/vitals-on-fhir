@@ -46,10 +46,14 @@ def test_uuids_are_standard_pulse_oximeter_service() -> None:
 
 
 def test_device_info_is_vendor_neutral() -> None:
-    """``device_info`` reports a vendor-neutral standard-profile device."""
+    """``device_info`` reports a vendor-neutral device, with no identifier before one is found.
+
+    The device's Bluetooth address is its identifier (#78); the name of the
+    Bluetooth service is the same for every device of a kind, so it is not one.
+    """
     info = PulseOximeterBleAdapter().device_info
     assert info.model == "Pulse Oximeter"
-    assert info.identifiers["profile"] == "org.bluetooth.service.pulse_oximeter"
+    assert info.identifiers == {}
 
 
 def test_matches_accepts_any_prefiltered_advertisement() -> None:

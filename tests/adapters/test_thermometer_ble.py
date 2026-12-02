@@ -178,10 +178,14 @@ def test_uuids_are_standard_health_thermometer_service() -> None:
 
 
 def test_device_info_is_vendor_neutral() -> None:
-    """``device_info`` reports a vendor-neutral standard-profile device."""
+    """``device_info`` reports a vendor-neutral device, with no identifier before one is found.
+
+    The device's Bluetooth address is its identifier (#78); the name of the
+    Bluetooth service is the same for every device of a kind, so it is not one.
+    """
     info = HealthThermometerBleAdapter().device_info
     assert info.model == "Thermometer"
-    assert info.identifiers["profile"] == "org.bluetooth.service.health_thermometer"
+    assert info.identifiers == {}
 
 
 def test_matches_accepts_any_prefiltered_advertisement() -> None:
@@ -423,3 +427,23 @@ def test_reconnect_rereads_the_static_temperature_type(fake_bleak: type[_FakeBle
     before, after = asyncio.run(scenario())
     assert before.body_site is BodySite.ARMPIT
     assert after.body_site is None
+
+
+def test_the_selected_thermometer_is_identified_by_its_address(
+    fake_bleak: type[_FakeBleak],
+) -> None:
+    """Once connected, the thermometer's address identifies it and its readings' ``device_id``."""
+    adapter = HealthThermometerBleAdapter()
+
+    async def scenario() -> BodyTemperature:
+        await adapter.connect()
+        fake_bleak.clients[-1].notify_callback(object(), bytearray(_valid_temp_payload()))
+        try:
+            (reading,) = await _first_readings(adapter, 1)
+        finally:
+            await adapter.disconnect()
+        return reading
+
+    reading = asyncio.run(scenario())
+    assert adapter.device_info.identifiers == {"bluetooth_address": _FakeDevice.address}
+    assert reading.device_id == _FakeDevice.address

@@ -99,7 +99,8 @@ A new `ScalarVital` subclass with correct metadata automatically produces a vali
 - Every `Device.identifier.system` is an absolute URI (#10); the validator reports a bare name as an error. `build_device` derives it from the `DeviceInfo.identifiers` key:
   - `bluetooth_address` holding a MAC address → `http://hl7.org/fhir/sid/eui-48/bluetooth`, the system the HL7 Personal Health Device IG 2.0.0 defines for a Bluetooth MAC (PhdDevice `btmacAddressIdentifier`), with the value as six dash-separated upper-case hex pairs (`D9-AF-51-34-DC-33`). An address that is not a MAC (macOS reports a per-host UUID) is not labelled EUI-48.
   - a key that is already an absolute URI → used as is, so an adapter can name a standard system itself.
-  - any other key (`mock`, `profile`, or a non-MAC `bluetooth_address`) → `https://github.com/soroushdty/vitals-on-fhir/identifier/<key>`, this project's namespace.
+  - any other key (`mock`, or a non-MAC `bluetooth_address`) → `https://github.com/soroushdty/vitals-on-fhir/identifier/<key>`, this project's namespace.
+- An identifier must tell one device from another (#78). A BLE adapter identifies the device it selected by its Bluetooth address (`BleConnection.address`), and has no identifier before one is selected; a value shared by every device of a kind, such as the name of the Bluetooth service, is not an identifier.
 - Both resources are constructed at startup in `cli.py` and passed to the mapper as reference strings (`"Patient/<id>"`, `"Device/<id>"`). They are not regenerated per observation.
 
 ## ID strategy

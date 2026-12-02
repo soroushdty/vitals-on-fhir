@@ -421,6 +421,7 @@ def test_already_connected_device_is_used_when_nothing_advertises(
     asyncio.run(scenario())
     assert looked_up == [_SERVICE_UUID]
     assert fake_bleak.clients[0]._device is band
+    assert conn.address == band.address
 
 
 def test_advertising_device_is_preferred_over_the_connected_lookup(
@@ -668,3 +669,33 @@ def test_cancelled_read_closes_the_link(
         asyncio.run(conn.connect())
     assert seen == []
     assert fake_bleak.clients[0].connected is False
+
+
+def test_address_is_unknown_until_a_device_is_selected(fake_bleak: type[_FakeBleak]) -> None:
+    """``address`` is ``None`` before connecting, then the selected device's address."""
+    conn = _make_connection(_StubParser(_hr_from_nonempty), [])
+
+    async def scenario() -> None:
+        assert conn.address is None
+        await conn.connect()
+        assert conn.address == _FakeDevice.address
+        await conn.disconnect()
+
+    asyncio.run(scenario())
+
+
+def test_address_is_the_selected_devices_not_the_first_seen(
+    fake_bleak: type[_FakeBleak], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A device the name filter excludes does not lend its address."""
+    other = _NamedDevice("Some Other Band", address="11:22:33:44:55:66")
+    band = _NamedDevice("Xiaomi Smart Band 10 9940", address="D9:AF:51:34:DC:33")
+    monkeypatch.setattr(fake_bleak, "BleakScanner", _scanner_returning([other, band]))
+    conn = _filtered_connection("Smart Band 10", [])
+
+    async def scenario() -> None:
+        await conn.connect()
+        await conn.disconnect()
+
+    asyncio.run(scenario())
+    assert conn.address == band.address

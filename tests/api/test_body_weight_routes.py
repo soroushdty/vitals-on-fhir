@@ -93,7 +93,7 @@ def _build_app(store: InMemoryObservationStore) -> FastAPI:
     device_info = DeviceInfo(
         manufacturer="Generic",
         model="Weight Scale",
-        identifiers={"profile": "org.bluetooth.service.weight_scale"},
+        identifiers={"bluetooth_address": "AA:BB:CC:DD:EE:FF"},
     )
     return create_app(
         store=store,

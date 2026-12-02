@@ -43,7 +43,7 @@ def test_bluetooth_address_that_is_not_a_mac_stays_local() -> None:
     ("key", "system"),
     [
         ("mock", f"{LOCAL}mock"),
-        ("profile", f"{LOCAL}profile"),
+        ("serial", f"{LOCAL}serial"),
         ("serial number", f"{LOCAL}serial%20number"),
     ],
 )

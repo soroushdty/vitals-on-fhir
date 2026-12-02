@@ -5,6 +5,23 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Cuff, oximeter, thermometer and scale identified by address
+
+The blood-pressure, pulse-oximeter, thermometer and scale adapters gave their
+Device one identifier, the name of the Bluetooth service they read
+(`org.bluetooth.service.blood_pressure`, ...). That value is the same for every
+device of a kind, so it identified none of them (#78).
+
+- Changed: these adapters' `DeviceInfo.identifiers` hold the selected device's
+  `bluetooth_address` once connected, and nothing before; the served Device
+  carries it with the PHD IG's EUI-48 system when it is a MAC address
+- Removed: the `profile` identifier. Consumers matching
+  `https://github.com/soroushdty/vitals-on-fhir/identifier/profile` must stop
+- Changed: their readings' `device_id` is the device's address (the model
+  name if unknown), as for heart-rate adapters, so the duplicate check no
+  longer treats two devices of a kind as one
+- Added: `BleConnection.address` and `address_identifiers()` in `adapters/ble.py`
+
 ## [2026-12-02] — PGHD guidance: status and non-goals (#10)
 
 `docs/standards-and-related-work.md` now cites the two papers behind the gap

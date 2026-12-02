@@ -100,7 +100,7 @@ def _build_app(store: InMemoryObservationStore) -> FastAPI:
     device_info = DeviceInfo(
         manufacturer="Generic",
         model="Health Thermometer",
-        identifiers={"profile": "org.bluetooth.service.health_thermometer"},
+        identifiers={"bluetooth_address": "AA:BB:CC:DD:EE:FF"},
     )
     return create_app(
         store=store,

@@ -138,11 +138,22 @@ class BleConnection:
         self._client: object | None = None
         self._closing = False
         self._parser: GattCharacteristicParser | None = None
+        self._address: str | None = None
 
     @property
     def state(self) -> ConnectionState:
         """Current connection state."""
         return self._state
+
+    @property
+    def address(self) -> str | None:
+        """Bluetooth address of the device last selected, or ``None`` before one is.
+
+        Set when a scan (or the already-connected fallback) selects a device, so
+        it is known once :meth:`connect` has found one. On Linux this is the MAC
+        address; macOS reports a per-host UUID instead.
+        """
+        return self._address
 
     async def connect(self) -> None:
         """Find the device, connect, and subscribe to notifications.
@@ -257,13 +268,20 @@ class BleConnection:
         advertised = list(await bleak.BleakScanner.discover(service_uuids=[self._service_uuid]))
         device = self._select(advertised)
         if device is not None:
-            return device
+            return self._remember(device)
         connected = await _find_connected_devices(self._service_uuid)
         device = self._select(connected)
         if device is not None:
             logger.info("using a BLE device that is already connected to this computer")
-            return device
+            return self._remember(device)
         raise DeviceNotFoundError(self._not_found_reason(advertised + connected))
+
+    def _remember(self, device: Any) -> Any:
+        """Record *device*'s address for :attr:`address`; return *device*."""
+        address = getattr(device, "address", None)
+        if isinstance(address, str) and address:
+            self._address = address
+        return device
 
     def _select(self, devices: list[Any]) -> Any:
         """Return the first device accepted by the name filter and ``matches``."""
@@ -512,6 +530,17 @@ class BleHeartRateAdapter(DeviceAdapter, abc.ABC):
         """
         info = self.device_info
         return info.identifiers.get("bluetooth_address", info.model)
+
+
+def address_identifiers(address: str | None) -> dict[str, str]:
+    """Return ``DeviceInfo.identifiers`` for a device known by its Bluetooth address.
+
+    ``{"bluetooth_address": address}`` once a device has been selected, and no
+    identifier before: a placeholder would be published as if it were real. The
+    FHIR layer writes a MAC address with the HL7 Personal Health Device IG's
+    EUI-48 system (#10, #78).
+    """
+    return {} if address is None else {"bluetooth_address": address}
 
 
 def _import_bleak() -> object:
