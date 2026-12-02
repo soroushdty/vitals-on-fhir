@@ -51,6 +51,8 @@ Settings work as described in [Configuration](../README.md#configuration):
 - **Time zone:** `VOF_TIMEZONE=local` (the default) reads a cuff's, thermometer's or scale's timestamps in the host's zone, which the container knows only from the mounted `/etc/localtime`. Without that mount it is UTC. Alternatively set `VOF_TIMEZONE` to an IANA name such as `America/Phoenix`.
 - **Do not change `VOF_HOST`.** With host networking it binds the host's own interfaces, exactly as outside a container: the default `127.0.0.1` keeps the service reachable from this computer only.
 
+**The dashboard's Settings page** cannot save in the container: the service runs as `nobody` and cannot write `/app/config.yaml` (mounted read-only, or not there at all). It shows your changes as YAML instead: paste them into your `config.yaml` on the host and restart the container.
+
 Neither `.env` nor `config.yaml` is ever part of the image; the build context excludes both ([`.dockerignore`](../.dockerignore)).
 
 ## Why these settings

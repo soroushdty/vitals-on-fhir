@@ -18,6 +18,52 @@ would have refused.
   page), the workflow adds the `docker pull` notes to it instead of failing
 - Changed: version `1.1.1` in `pyproject.toml` and `uv.lock`
 - Changed: `docs/docker.md` and steering `tech.md` describe both tag forms
+- Changed: the Release job adds the Linux packages (`.deb`, `.rpm`, AppImage,
+  tarball) to a Release made by hand instead of failing
+
+## [2026-12-02] — Linux packages: .deb, .rpm, AppImage, tarball
+
+Installing on Linux without Docker needed Python, uv and a clone. Each
+release now carries the service for x86_64 and aarch64 in four formats, each
+bundling its own CPython, so the only requirement is glibc 2.28 or later.
+
+- Added: `packaging/linux/build.sh`, which bundles CPython 3.12
+  (python-build-standalone, via uv), the dependencies pinned in `uv.lock`
+  (hash-checked, wheels for `manylinux_2_28`) and the project, and packs it as
+  a `.deb` and `.rpm` (nfpm), an AppImage and a `.tar.gz`; tool versions and
+  checksums in `packaging/linux/tools.env`
+- Added: `packaging/linux/test.sh`, which installs each package in a clean
+  container (Debian 10 and 12, Ubuntu 22.04 and 24.04, Rocky Linux 8, Fedora),
+  checks the dashboard and FHIR API answer, and that removal leaves nothing
+- Added: CI job `linux-packages` (x86_64); the release workflow builds and
+  tests both architectures and attaches the packages and `SHA256SUMS` to the
+  GitHub Release, which is now created by its own job after the image's
+- Added: `docs/linux-packages.md`, and "Install on Linux" in the README
+- Added: dependency `tzdata`. On a host without a time-zone database
+  (`/usr/share/zoneinfo`, missing from minimal images such as `ubuntu:24.04`)
+  the service did not start: even the default `VOF_SEARCH_TIMEZONE=UTC` failed
+  as "Invalid timezone setting". Python's `zoneinfo` now falls back to it
+- Fixed: the dashboard's font (`.woff2`) and logos (`.webp`) were served as
+  `application/octet-stream` on a host without `/etc/mime.types`, such as the
+  container image and minimal systems running the packages; the dashboard's
+  static handler in `api/app.py` now names both on any host
+- Added: the app icon is the README's logo everywhere. `tools/make_app_icons.py`
+  makes square copies of `logo-light.webp` and `logo-dark.webp`: the desktop
+  icon at the freedesktop sizes 16 to 512 (`packaging/linux/icons/`), and the
+  favicon at 32 and 192, light or dark with the browser's theme
+  (`dashboard/static/icons/`). `tests/test_app_icons.py` fails when a logo
+  changes and the icons were not made again
+- Changed: the dashboard's favicon is the square icon instead of the full logo
+  (`logo-light.webp`, 105 KB and not square)
+- Added: the `.deb` and `.rpm` install a menu entry with the icon
+  (`/usr/share/applications`, `/usr/share/icons/hicolor`); the AppImage
+  carries the same
+- Added: both smoke tests (`tools/docker_smoke_test.sh`,
+  `packaging/linux/test.sh`) fetch every file under `dashboard/static` from
+  the built image or package and compare it byte for byte with the checkout,
+  so a release cannot carry a stale or partial dashboard
+- Changed: steering `tech.md` (CI expectations, Linux packages, releases) and
+  `structure.md` (`packaging/linux/`)
 
 ## [2026-12-02] — Settings page in the dashboard
 

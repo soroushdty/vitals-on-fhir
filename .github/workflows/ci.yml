@@ -41,6 +41,21 @@ jobs:
           cache-to: type=gha,mode=max
       - run: tools/docker_smoke_test.sh vitals-on-fhir:ci
 
+  # The Linux packages (docs/linux-packages.md): build them, install each into
+  # a clean container of a distribution it targets, and check the service
+  # answers. x86_64 only; the release workflow also builds aarch64.
+  linux-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vitals-on-fhir-packaging
+          key: linux-packaging-${{ runner.arch }}-${{ hashFiles('packaging/linux/tools.env') }}
+      - run: packaging/linux/build.sh dist/linux
+      - run: packaging/linux/test.sh dist/linux
+
   # US Core conformance (#42): the HL7 FHIR validator checks one Observation per
   # vital sign, the Patient and each Device, from docs/examples/. A separate job,
   # so the fast suite above does not wait for Java. See docs/conformance.md.

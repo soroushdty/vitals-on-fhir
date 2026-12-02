@@ -5,7 +5,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>vitals-on-fhir — live vital signs</title>
-  <link rel="icon" href="logo-light.webp" />
+  <!-- The logo as a square icon, for the browser's theme (tools/make_app_icons.py). -->
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-dark-32.png" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-dark-192.png" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-light-32.png" media="(prefers-color-scheme: light)" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-light-192.png" media="(prefers-color-scheme: light)" />
   <!-- Public Sans is served from fonts/ (OFL-1.1, see NOTICE): no third-party request. -->
   <link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />

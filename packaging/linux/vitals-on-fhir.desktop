@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=vitals-on-fhir
+Comment=Vital signs from Bluetooth LE devices as FHIR R4 resources (research and education only)
+Exec=vitals-on-fhir
+Icon=vitals-on-fhir
+Terminal=true
+Categories=Science;MedicalSoftware;

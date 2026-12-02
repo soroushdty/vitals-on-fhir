@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The .deb and .rpm, built by packaging/linux/build.sh, which sets VERSION,
+# NFPM_ARCH (amd64 or arm64), and runs nfpm from the directory that holds the
+# relocatable bundle, vitals-on-fhir/ (nfpm expands variables in fields such as
+# version, but not in file paths).
+name: vitals-on-fhir
+version: ${VERSION}
+release: 1
+arch: ${NFPM_ARCH}
+platform: linux
+section: science
+priority: optional
+maintainer: Soroush Dianaty <112230234+soroushdty@users.noreply.github.com>
+vendor: vitals-on-fhir
+homepage: https://github.com/soroushdty/vitals-on-fhir
+license: AGPL-3.0-or-later
+description: |-
+  Vital signs from Bluetooth LE devices as HL7 FHIR R4 resources.
+  Reads heart rate, blood pressure, SpO2, body temperature and weight from
+  devices that follow the Bluetooth health profiles, and serves them as
+  FHIR R4 Observations with a live dashboard on 127.0.0.1. Runs simulated
+  devices with no hardware. Research and education only: not HIPAA-compliant
+  and not for real patient data. Bundles its own Python.
+
+# The bundle carries its own Python, so the only system requirement is glibc
+# 2.28 (manylinux_2_28). BlueZ is needed for a real device, not for simulated
+# data.
+recommends:
+  - bluez
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+  rpm:
+    depends:
+      - glibc >= 2.28
+
+contents:
+  - src: ./vitals-on-fhir
+    dst: /opt/vitals-on-fhir
+    type: tree
+  - src: /opt/vitals-on-fhir/bin/vitals-on-fhir
+    dst: /usr/bin/vitals-on-fhir
+    type: symlink
+  # The menu entry and its icon: the README's logo at the freedesktop sizes
+  # (build.sh stages them in ../desktop).
+  - src: ../desktop/share/applications/vitals-on-fhir.desktop
+    dst: /usr/share/applications/vitals-on-fhir.desktop
+  - src: ../desktop/share/icons/hicolor/16x16/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/16x16/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/24x24/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/24x24/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/32x32/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/32x32/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/48x48/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/48x48/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/64x64/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/64x64/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/128x128/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/128x128/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/256x256/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/256x256/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/512x512/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/512x512/apps/vitals-on-fhir.png
+  - src: ./vitals-on-fhir/LICENSE
+    dst: /usr/share/doc/vitals-on-fhir/copyright
+    packager: deb
+  - src: ./vitals-on-fhir/LICENSE
+    dst: /usr/share/licenses/vitals-on-fhir/LICENSE
+    packager: rpm
+    type: license
