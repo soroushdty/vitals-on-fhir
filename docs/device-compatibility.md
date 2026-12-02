@@ -14,7 +14,37 @@
 
 Please report devices you've tested, or contribute your adapter, via an issue.
 
-**Known limitations of the standard channel:** it streams live data only (no stored history), provides device-computed beats per minute rather than raw PPG, may require an active workout mode on some devices, and is unauthenticated at the Bluetooth level (see [Security](../README.md#security--privacy)).
+**Known limitations of the standard channel:** it streams live data only (no stored history), provides device-computed beats per minute rather than raw PPG, may require an active workout mode on some devices, and is unauthenticated at the Bluetooth level (see [Bluetooth link security](#bluetooth-link-security) and [Security](../README.md#security--privacy)).
+
+## Bluetooth link security
+
+What each standard profile requires before a measurement can be read, from its
+Security Considerations section (read 2026-12-02, #68). LE Security Mode 1 Level 2
+is encryption with **unauthenticated** pairing ("Just Works"): the link is
+encrypted, but pairing does not check which device is on the other end. Level 3
+adds authenticated pairing. These are what a conforming device must do; a
+device may not follow its profile.
+
+| Profile | Bonding (Sensor) | Measurement characteristics |
+|---|---|---|
+| Heart Rate Profile v1.0 (2011-07-12), §6.1 | "may bond with the Collector" | Mode 1, Level 2 or 3 only when bonded; readable without pairing otherwise |
+| Blood Pressure Profile v1.1.1 (2022-01-18), §6.1 | "should bond with the Collector" | "shall be set to Security Mode 1 and either Security Level 2 or 3" |
+| Health Thermometer Profile v1.0 (2011-05-24), §6.1 | "should bond with the Collector" | "shall be set to Security Mode 1 and either Security Level 2 or 3" |
+| Pulse Oximeter Profile v1.0.1 (2022-01-18), §7.1 | "shall bond with the Collector" | "shall be set to Security Mode 1 and Security Level 2 or higher" |
+| Weight Scale Profile v1.0.0 (2014-10-21), §6.1 | the Collector "shall bond with the Weight Scale" (§5) | "shall be set to LE Security Mode 1 and Security Level 2 or higher" |
+
+So a heart-rate device in broadcast mode can be read by any nearby receiver, and
+the other four encrypt their readings, but at Level 2 pairing is not protected
+against an attacker nearby while the device pairs. `BleConnection` does not
+pair or set a security level itself.
+
+Sources (Bluetooth SIG):
+
+- Heart Rate Profile v1.0: <https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRP_v1.0/out/en/index-en.html>
+- Blood Pressure Profile v1.1.1: <https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/BLP_v1.1.1/out/en/index-en.html>
+- Health Thermometer Profile v1.0: <https://www.bluetooth.com/specifications/specs/health-thermometer-profile-1-0/>
+- Pulse Oximeter Profile v1.0.1: <https://www.bluetooth.com/specifications/specs/pulse-oximeter-profile-1-0-1/>
+- Weight Scale Profile v1.0: <https://www.bluetooth.com/specifications/specs/weight-scale-profile-1-0/>
 
 ## Troubleshooting: the device is not found
 

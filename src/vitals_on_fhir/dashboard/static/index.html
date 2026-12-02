@@ -54,6 +54,17 @@
           broadcast on the device when you are not actively monitoring.
         </p>
 
+        <!-- The other profiles require encryption, at a level that allows pairing
+             without authentication (docs/device-compatibility.md, #68). -->
+        <p class="warning">
+          <strong>Other Bluetooth devices.</strong>
+          Blood-pressure cuffs, thermometers, pulse oximeters and scales that follow
+          their Bluetooth standards encrypt their readings. The standards still allow
+          unauthenticated pairing, which does not check which device is on the other
+          end, so someone nearby while the device pairs could read them. Not every
+          device follows its standard, either. This software cannot change either.
+        </p>
+
         <p class="warning">
           <strong>Research and educational use only.</strong>
           vitals-on-fhir is a local proof-of-concept for healthcare interoperability.

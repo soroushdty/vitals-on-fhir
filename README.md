@@ -152,6 +152,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works, the
 - The API and dashboard require a bearer token. The one exception is demo mode (no token set), which serves only simulated data; a real device never runs without a token. The service binds to `127.0.0.1` by default; in demo mode on another address, anyone who can reach it can open the dashboard and change the simulated scenario.
 - Observations are kept **in memory only** and are lost on restart.
 - The Bluetooth Heart Rate Service is **unauthenticated**: while broadcast is enabled, any nearby device can read the heart-rate stream. Disable broadcast when not in use.
+- Blood-pressure cuffs, thermometers, pulse oximeters and scales that follow their Bluetooth profiles encrypt their readings, but the profiles allow **unauthenticated pairing**, so someone nearby while a device pairs could read them, and not every device follows its profile. See [Bluetooth link security](docs/device-compatibility.md#bluetooth-link-security).
 - The service is not designed for exposure to untrusted networks and is not HIPAA-compliant. Don't use it with real patient data in production settings.
 
 ## Academic context
