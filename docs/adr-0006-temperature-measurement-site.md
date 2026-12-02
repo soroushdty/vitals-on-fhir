@@ -65,6 +65,9 @@ could not on its own justify a field that US Core does not require.
   no `bodySite`, because the adapter does not read that characteristic. Reading it
   once after connecting needs a `BleConnection` change and is left for a
   follow-up.
+  *Update (2026-12, #26):* the adapter now reads it on every connection, and the
+  same mapping and rules apply; see
+  `docs/protocol-body-temperature-measurement.md`.
 - Site-specific LOINC codes (for example oral or axillary temperature) were not
   added to `Observation.code`. US Core keeps `8310-5`, and `bodySite` carries the
   same information without a second code.

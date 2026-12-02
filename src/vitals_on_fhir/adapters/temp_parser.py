@@ -17,7 +17,11 @@ Temperature Measurement characteristic (``0x2A1C``); see
 ``docs/protocol-body-temperature-measurement.md``. The temperature value is a
 single 32-bit FLOAT. The optional Temperature Type field (where on the body the
 temperature was taken, GSS Table 3.370) becomes ``body_site``; "Body (general)"
-and reserved values leave it unset (ADR-0006).
+and reserved values leave it unset (ADR-0006). A thermometer whose site cannot
+change reports it once, in the Temperature Type characteristic (``0x2A1D``),
+instead of in each measurement; :func:`decode_temperature_type` decodes that
+value, and the parser uses it as ``static_body_site`` when a measurement carries
+no Temperature Type field (#26).
 
 Timezone note: the characteristic's optional date-time field carries no
 timezone. Per the project's local-home-monitoring assumption, a decoded device
@@ -41,6 +45,7 @@ from vitals_on_fhir.vitals.builtin.body_temperature import BodyTemperature
 __all__ = [
     "TemperatureMeasurementParser",
     "TempFlags",
+    "decode_temperature_type",
     "fahrenheit_to_celsius",
     "parse_temp_flags",
     "required_length",
@@ -109,6 +114,18 @@ def required_length(flags: TempFlags) -> int:
     return length
 
 
+def decode_temperature_type(data: bytes) -> BodySite | None:
+    """Decode a Temperature Type characteristic (``0x2A1D``) value into a body site.
+
+    The value is one ``uint8`` in the same format as the Temperature Type field
+    of a measurement (GSS 2026-09-09, §3.242). Returns ``None`` for "Body
+    (general)", a reserved value, or a value that is not exactly one byte.
+    """
+    if len(data) != _TEMPERATURE_TYPE_SIZE:
+        return None
+    return _TEMPERATURE_TYPE_SITES.get(data[0])
+
+
 def fahrenheit_to_celsius(value: float) -> float:
     """Convert a temperature in degrees Fahrenheit to degrees Celsius."""
     return (value - 32) * 5 / 9
@@ -125,6 +142,10 @@ class TemperatureMeasurementParser(GattCharacteristicParser):
     timestamp that is not a valid calendar date-time) so the adapter can drop
     them silently, logging at ``DEBUG`` with the byte length only, never the
     value.
+
+    The reading's ``body_site`` comes from the measurement's Temperature Type
+    field when the flags declare one, and otherwise from ``static_body_site``,
+    the site the thermometer reported in its Temperature Type characteristic.
     """
 
     def __init__(
@@ -132,6 +153,7 @@ class TemperatureMeasurementParser(GattCharacteristicParser):
         device_id: str,
         now: Callable[[], datetime] | None = None,
         tz: tzinfo | None = None,
+        static_body_site: BodySite | None = None,
     ) -> None:
         """Create a parser bound to a device identity and clock.
 
@@ -146,9 +168,15 @@ class TemperatureMeasurementParser(GattCharacteristicParser):
                 behavior; a non-``None`` value interprets the device wall-clock
                 as being in that zone. The ``now`` fallback (no-timestamp path)
                 is unaffected.
+            static_body_site: Site from the thermometer's Temperature Type
+                characteristic (``0x2A1D``), used for a measurement without a
+                Temperature Type field. Can be changed later through the attribute of
+                the same name, since the adapter reads the characteristic on
+                each connection.
         """
         self._device_id = device_id
         self._tz = tz
+        self.static_body_site = static_body_site
         self._now: Callable[[], datetime] = (
             now if now is not None else (lambda: datetime.now().astimezone())
         )
@@ -196,11 +224,14 @@ class TemperatureMeasurementParser(GattCharacteristicParser):
         else:
             effective = self._now()
 
-        body_site = None
         if flags.temperature_type_present:
             # The Temperature Type follows the FLOAT and the optional timestamp.
+            # A field in the measurement decides, even when it names no
+            # specific site: it describes this measurement.
             offset = _TIMESTAMP_OFFSET + (TIMESTAMP_SIZE if flags.timestamp_present else 0)
             body_site = _TEMPERATURE_TYPE_SITES.get(data[offset])
+        else:
+            body_site = self.static_body_site
 
         return BodyTemperature(
             effective=effective,

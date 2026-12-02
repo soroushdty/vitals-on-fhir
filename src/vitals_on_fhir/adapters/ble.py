@@ -25,7 +25,7 @@ import abc
 import asyncio
 import logging
 import sys
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from vitals_on_fhir.adapters.base import ConnectionState, DeviceAdapter, StateCallback
@@ -100,6 +100,7 @@ class BleConnection:
         parser_factory: Callable[[], GattCharacteristicParser],
         device_name: str | None = None,
         on_state_change: StateCallback | None = None,
+        read_on_connect: Mapping[str, Callable[[bytes | None], None]] | None = None,
     ) -> None:
         """Create a BLE connection lifecycle.
 
@@ -118,6 +119,12 @@ class BleConnection:
                 case) are considered, in addition to the ``matches`` predicate.
             on_state_change: Optional async callback invoked on every connection
                 state transition, used to relay state to the dashboard.
+            read_on_connect: Optional characteristics to read once on every
+                connection, mapped to the handler that receives each value.
+                They are read after connecting and before subscribing, so a
+                handler has run before any notification of that connection is
+                queued. A handler receives ``None`` when the device has no such
+                characteristic or the read fails; neither stops the connection.
         """
         self._service_uuid = service_uuid
         self._characteristic_uuid = characteristic_uuid
@@ -125,6 +132,7 @@ class BleConnection:
         self._parser_factory = parser_factory
         self._device_name = device_name
         self._on_state_change = on_state_change
+        self._read_on_connect = dict(read_on_connect or {})
         self._state = ConnectionState.DISCONNECTED
         self._queue: asyncio.Queue[object] = asyncio.Queue()
         self._client: object | None = None
@@ -182,9 +190,10 @@ class BleConnection:
                 return
 
     async def _connect_once(self, bleak: Any) -> None:
-        """Perform a single find-connect-subscribe cycle.
+        """Perform a single find-connect-read-subscribe cycle.
 
-        If subscribing fails after the link is up, the link is closed again.
+        The ``read_on_connect`` characteristics are read before subscribing.
+        If reading or subscribing fails after the link is up, the link is closed again.
         BlueZ keeps a link open after the client that made it goes away, and a
         connected device stops advertising, so an abandoned link would hide the
         device from every later scan.
@@ -201,6 +210,7 @@ class BleConnection:
             loop.call_soon_threadsafe(self._queue.put_nowait, bytes(data))
 
         try:
+            await self._read_characteristics(client)
             await client.start_notify(self._characteristic_uuid, _notification_callback)
         except BaseException:
             await _disconnect_quietly(client)
@@ -213,6 +223,27 @@ class BleConnection:
         self._client = client
         logger.info("connected to BLE device %s", getattr(device, "name", None) or "(unnamed)")
         await self._set_state(ConnectionState.CONNECTED)
+
+    async def _read_characteristics(self, client: Any) -> None:
+        """Read each ``read_on_connect`` characteristic once and pass its value on.
+
+        A missing characteristic or a failed read gives the handler ``None``
+        and is logged at ``DEBUG`` without the value. Cancellation is not
+        caught.
+        """
+        for uuid, handler in self._read_on_connect.items():
+            try:
+                value = bytes(await client.read_gatt_char(uuid))
+            except Exception as exc:
+                logger.debug(
+                    "characteristic %s not read: %s",
+                    _short_uuid(uuid),
+                    str(exc) or type(exc).__name__,
+                )
+                handler(None)
+            else:
+                logger.debug("read characteristic %s (%d bytes)", _short_uuid(uuid), len(value))
+                handler(value)
 
     async def _find_device(self, bleak: Any) -> Any:
         """Return the device to connect to, or raise :class:`DeviceNotFoundError`.

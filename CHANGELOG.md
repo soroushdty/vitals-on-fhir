@@ -5,6 +5,25 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Thermometer reads its static Temperature Type
+
+A thermometer whose measurement site cannot change reports it once, in the
+Temperature Type characteristic (`0x2A1D`), instead of in each measurement. The
+adapter did not read that characteristic, so its readings had no `bodySite`
+(#26, follow-up to ADR-0006).
+
+- Added: `BleConnection(read_on_connect=...)`, characteristics read once on
+  every connection, before subscribing, each passed to its handler (`None` when
+  the characteristic is missing or the read fails)
+- Changed: `HealthThermometerBleAdapter` reads `0x2A1D`
+  (`TEMPERATURE_TYPE_UUID`) on connecting; readings without a Temperature Type
+  field take that site
+- Added: `temp_parser.decode_temperature_type` and the
+  `TemperatureMeasurementParser(static_body_site=...)` parameter and attribute;
+  a Temperature Type field in the measurement overrides the static site
+- Changed: `docs/protocol-body-temperature-measurement.md` describes the read,
+  and ADR-0006 notes the follow-up is done
+
 ## [2026-10-08] — Docs describe the current scope
 
 The README, architecture guide and roadmap still described a heart-rate-only
