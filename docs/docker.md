@@ -47,7 +47,7 @@ Tested with a Xiaomi Smart Band 10 on Ubuntu (Docker Engine 29, AppArmor enabled
 Settings work as described in [Configuration](../README.md#configuration):
 
 - **Environment variables:** `--env-file .env` or `-e VOF_NAME=value`; Compose reads `.env` next to `compose.yaml`.
-- **`config.yaml`:** mount it read-only at `/app/config.yaml`, the working directory in the container: `-v "$PWD/config.yaml:/app/config.yaml:ro"`. Create the file before mounting it: if it does not exist, Docker creates an empty directory in its place, and the service refuses to start.
+- **`config.yaml`:** mount it read-only at `/app/config.yaml`, the working directory in the container: `-v "$PWD/config.yaml:/app/config.yaml:ro"`. Create the file before mounting it: if it does not exist, Docker creates an empty directory in its place, and the service refuses to start. Mounted read-only, the dashboard's Settings page cannot save to it: the page shows your changes as YAML to copy into the file on the host instead. Mount it without `:ro` to save from the page.
 - **Time zone:** `VOF_TIMEZONE=local` (the default) reads a cuff's, thermometer's or scale's timestamps in the host's zone, which the container knows only from the mounted `/etc/localtime`. Without that mount it is UTC. Alternatively set `VOF_TIMEZONE` to an IANA name such as `America/Phoenix`.
 - **Do not change `VOF_HOST`.** With host networking it binds the host's own interfaces, exactly as outside a container: the default `127.0.0.1` keeps the service reachable from this computer only.
 

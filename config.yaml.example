@@ -27,6 +27,11 @@
 # An explicit --config path that does not exist fails loudly at startup; a
 # missing default config.yaml is a silent no-op.
 #
+# The dashboard's Settings page can also change the device, the plausible
+# ranges and the time zones in this file: it rewrites only the lines of the
+# settings that changed and keeps everything else, comments included. A key it
+# does not find on its own line is added at the end (ADR-0008).
+#
 # NOTE: the API token is intentionally omitted from this file. Keep the token
 # in .env / the environment (VOF_API_TOKEN), never in config.yaml. This is a
 # documentation convention, not a code guardrail — putting it here would work,
