@@ -298,3 +298,35 @@ def test_configure_logging_shows_package_info_records_once(
     err = capsys.readouterr().err
     assert err.count("connected to BLE device") == 1
     assert "third-party detail" not in err
+
+
+# --- Loading the configuration logs no secret and no value (#56) ---
+
+
+def test_startup_logs_neither_the_token_nor_configured_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Reading ``.env``, the environment and ``config.yaml`` writes none of their values anywhere.
+
+    The token and the configured bounds are distinctive, so a log record at any
+    level, or anything printed to the terminal, that carried one would be found.
+    """
+    secret = "test-token-do-not-use-7f3a9c"
+    _write_env(tmp_path, f"VOF_API_TOKEN={secret}\nVOF_HR_MAX=213.77\n")
+    _write_yaml(tmp_path / "config.yaml", "hr_min: 31.4159\nspo2_min: 81.2718\n")
+    monkeypatch.chdir(tmp_path)
+
+    with caplog.at_level(logging.DEBUG):
+        authenticator = _main_authenticator(monkeypatch, ["--adapter", "mock"])
+
+    assert isinstance(authenticator, StaticTokenAuthenticator)  # the token was read
+    printed = capsys.readouterr()
+    logged = "\n".join(
+        logging.Formatter("%(levelname)s %(name)s %(message)s").format(r) for r in caplog.records
+    )
+    for needle in (secret, "213.77", "31.4159", "81.2718"):
+        assert needle not in logged, needle
+        assert needle not in printed.out + printed.err, needle

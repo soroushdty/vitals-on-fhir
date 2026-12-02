@@ -319,8 +319,10 @@ _PINNED_NOW = datetime(2021, 3, 14, 9, 26, 53).astimezone()
 # Feature: weight-body-mass, Property 3: Well-formed payload build → parse round-trip
 @settings(max_examples=200)
 @given(
-    # SI raw uint16 in [400, 60000] -> [2.0, 300.0] kg at 0.005 kg/unit.
+    # Raw uint16 in [400, 60000]: 2.0-300.0 kg at 0.005 kg/unit (SI), or
+    # 4.00-600.00 lb at 0.01 lb/unit (Imperial). 0xFFFF is "unsuccessful".
     raw=st.integers(min_value=400, max_value=60000),
+    imperial=st.booleans(),
     timestamp_present=st.booleans(),
     user_id_present=st.booleans(),
     bmi_height_present=st.booleans(),
@@ -333,6 +335,7 @@ _PINNED_NOW = datetime(2021, 3, 14, 9, 26, 53).astimezone()
 )
 def test_well_formed_payload_round_trips(
     raw: int,
+    imperial: bool,
     timestamp_present: bool,
     user_id_present: bool,
     bmi_height_present: bool,
@@ -343,19 +346,20 @@ def test_well_formed_payload_round_trips(
     minute: int,
     second: int,
 ) -> None:
-    """A built SI payload parses back to a matching ``BodyWeight``.
+    """A built SI or Imperial payload parses back to a matching ``BodyWeight``.
 
-    ``value`` equals the source kilogram weight within tolerance for every
-    optional-field flag combination. When the timestamp flag is set, ``effective``
-    equals the encoded date-time as host-local, tz-aware time; when it is absent,
-    ``effective`` comes from the pinned injected clock.
+    ``value`` equals the source weight in kilograms within tolerance, in either
+    unit and for every optional-field flag combination (#56). When the timestamp
+    flag is set, ``effective`` equals the encoded date-time as host-local, tz-aware
+    time; when it is absent, ``effective`` comes from the pinned injected clock.
     """
-    expected_kg = raw * 0.005
+    # Restated from the Weight Measurement resolutions rather than imported.
+    expected_kg = raw * 0.01 * 0.45359237 if imperial else raw * 0.005
     timestamp = (year, month, day, hour, minute, second) if timestamp_present else None
 
     payload = _weight_payload(
         raw=raw,
-        imperial=False,
+        imperial=imperial,
         timestamp=timestamp,
         user_id_present=user_id_present,
         bmi_height_present=bmi_height_present,
