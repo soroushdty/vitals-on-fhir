@@ -17,9 +17,11 @@ Configuration sources, highest priority first:
 The ``config.yaml`` tier is always part of the precedence chain; when the file
 is absent it simply contributes nothing (a no-op), exactly as ``.env`` does when
 no ``.env`` file exists.  Unknown keys from any source are rejected at startup
-(``extra = "forbid"``).
+(``extra = "forbid"``), and so is a ``config.yaml`` whose top level is not a
+mapping, or a config path that is a directory, each naming the path (FR-CFG-3).
 """
 
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -50,6 +52,28 @@ def resolve_timezone(name: str) -> ZoneInfo | None:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError(f"Invalid timezone setting: {name!r}") from exc
+
+
+class ConfigFileError(ValueError):
+    """A ``config.yaml`` that cannot be used as settings; the message names the file."""
+
+
+class _MappingYamlSource(YamlConfigSettingsSource):
+    """The YAML settings tier, refusing a file whose top level is not a mapping.
+
+    ``pydantic-settings`` passes whatever the document holds to ``dict.update``:
+    a list or scalar fails with a message naming neither the file nor the
+    problem, and a list of pairs (``- [hr_min, 5]``) is silently accepted.
+    """
+
+    def _read_file(self, file_path: Path | Traversable) -> dict[str, Any]:
+        data: object = super()._read_file(file_path)
+        if not isinstance(data, dict):
+            raise ConfigFileError(
+                f"Config file {file_path} must be a mapping of setting names to values "
+                f"(for example 'hr_min: 40'), not a {type(data).__name__}"
+            )
+        return data
 
 
 class Settings(BaseSettings):
@@ -138,8 +162,15 @@ class Settings(BaseSettings):
 
         ``_yaml_path`` selects which file the YAML tier reads; it is not itself a
         settings field.  When the file is absent the YAML tier contributes nothing.
+
+        Raises:
+            ConfigFileError: If ``_yaml_path`` is a directory, or the file's top
+                level is not a mapping.
         """
-        type(self)._yaml_path = Path(_yaml_path)
+        path = Path(_yaml_path)
+        if path.is_dir():
+            raise ConfigFileError(f"Config path {path} is a directory, not a YAML file")
+        type(self)._yaml_path = path
         super().__init__(**kwargs)
 
     @field_validator("api_token", "device_name")
@@ -179,5 +210,5 @@ class Settings(BaseSettings):
             init_settings,
             env_settings,
             dotenv_settings,
-            YamlConfigSettingsSource(settings_cls, yaml_file=cls._yaml_path),
+            _MappingYamlSource(settings_cls, yaml_file=cls._yaml_path),
         )

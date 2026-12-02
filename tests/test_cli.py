@@ -7,7 +7,6 @@ directly (design §4, §5).  No server is started and no ``bleak`` is imported;
 per-key precedence helpers are unit-tested here (spec/config-file, Task 4.1).
 """
 
-import argparse
 import logging
 import os
 import sys
@@ -18,7 +17,7 @@ import pytest
 from vitals_on_fhir import cli
 from vitals_on_fhir.api import AnonymousAuthenticator, Authenticator, StaticTokenAuthenticator
 from vitals_on_fhir.cli import _build_authenticator, _resolve_config_path
-from vitals_on_fhir.config import DEFAULT_CONFIG_PATH, Settings
+from vitals_on_fhir.config import DEFAULT_CONFIG_PATH, ConfigFileError, Settings
 
 # Synthetic token — never a real credential (security-privacy.md).
 _TOKEN = "test-token-do-not-use"
@@ -42,16 +41,22 @@ def _write_yaml(path: Path, contents: str) -> None:
     path.write_text(contents, encoding="utf-8")
 
 
-def _resolve_adapter_arg(settings: Settings, argv: list[str]) -> str:
-    """Mirror ``main()``'s argparse override: an explicit ``--adapter`` wins.
+def _main_run_args(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> dict[str, object]:
+    """Run ``main()`` with *argv* and return what it would hand to ``_run``.
 
-    This is the exact precedence mechanism from ``cli.py`` — the flag default is
-    sourced from the resolved ``Settings`` so an omitted flag falls through to
-    env/YAML/default and an explicit flag overrides them (design §5, FR-CFG-2).
+    ``_run`` is replaced so no server or adapter starts; its arguments are
+    captured instead (``adapter`` and ``authenticator``).
     """
-    parser = argparse.ArgumentParser(prog="vitals-on-fhir")
-    parser.add_argument("--adapter", default=settings.adapter)
-    return str(parser.parse_args(argv).adapter)
+    captured: dict[str, object] = {}
+
+    async def fake_run(settings: Settings, adapter_spec: str, authenticator: Authenticator) -> None:
+        captured["adapter"] = adapter_spec
+        captured["authenticator"] = authenticator
+
+    monkeypatch.setattr(cli, "_run", fake_run)
+    monkeypatch.setattr(sys, "argv", ["vitals-on-fhir", *argv])
+    cli.main()
+    return captured
 
 
 # --- CLI beats env and YAML (design Testing Strategy 4) ---
@@ -69,7 +74,7 @@ def test_cli_adapter_beats_env_and_yaml(tmp_path: Path, monkeypatch: pytest.Monk
     # The resolved setting reflects env-over-yaml precedence...
     assert settings.adapter == "bp"
     # ...but the explicit CLI flag overrides everything for that key.
-    assert _resolve_adapter_arg(settings, ["--adapter", "miband10"]) == "miband10"
+    assert _main_run_args(monkeypatch, ["--adapter", "miband10"])["adapter"] == "miband10"
 
 
 def test_cli_adapter_omitted_falls_through_to_resolved_setting(
@@ -84,7 +89,7 @@ def test_cli_adapter_omitted_falls_through_to_resolved_setting(
 
     # No env override: YAML supplies the adapter, and the omitted flag defers.
     assert settings.adapter == "spo2"
-    assert _resolve_adapter_arg(settings, []) == "spo2"
+    assert _main_run_args(monkeypatch, [])["adapter"] == "spo2"
 
 
 # --- --config selects a non-default file (design Testing Strategy 4a) ---
@@ -140,6 +145,42 @@ def test_config_flag_missing_path_fails_loud(tmp_path: Path) -> None:
         _resolve_config_path(["--config", str(missing)])
 
 
+def test_config_flag_directory_fails_loud(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--config`` naming a directory fails at startup instead of loading nothing (#54)."""
+    folder = tmp_path / "configs"
+    folder.mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(ConfigFileError) as exc_info:
+        _main_run_args(monkeypatch, ["--config", str(folder)])
+
+    assert str(exc_info.value) == f"Config path {folder} is a directory, not a YAML file"
+
+
+@pytest.mark.parametrize(
+    "contents",
+    ["hr_min: [unbalanced\n", "- one\n- two\n", "bogus: 1\n", "timezone: Not/AZone\n"],
+    ids=["unparseable", "list", "unknown-key", "bad-value"],
+)
+def test_help_works_whatever_the_config_file_contains(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    contents: str,
+) -> None:
+    """``--help`` prints usage and exits 0 even when ``config.yaml`` is broken (#54)."""
+    _write_yaml(tmp_path / "config.yaml", contents)
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit) as exc_info:
+        _main_run_args(monkeypatch, ["--help"])
+
+    assert exc_info.value.code == 0
+    out = capsys.readouterr().out
+    assert out.startswith("usage: vitals-on-fhir")
+    assert "--config" in out
+
+
 # --- Demo mode: which authenticator a missing token leads to ---
 
 
@@ -183,20 +224,10 @@ def test_a_configured_token_is_always_required(adapter: str, demo_mode: bool) ->
 
 
 def _main_authenticator(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> Authenticator:
-    """Run ``main()`` with *argv* and return the authenticator it would serve with.
-
-    ``_run`` is replaced so no server or adapter starts; its arguments are
-    captured instead.
-    """
-    captured: dict[str, Authenticator] = {}
-
-    async def fake_run(settings: Settings, adapter_spec: str, authenticator: Authenticator) -> None:
-        captured["authenticator"] = authenticator
-
-    monkeypatch.setattr(cli, "_run", fake_run)
-    monkeypatch.setattr(sys, "argv", ["vitals-on-fhir", *argv])
-    cli.main()
-    return captured["authenticator"]
+    """Run ``main()`` with *argv* and return the authenticator it would serve with."""
+    authenticator = _main_run_args(monkeypatch, argv)["authenticator"]
+    assert isinstance(authenticator, Authenticator)
+    return authenticator
 
 
 def test_main_without_a_token_starts_in_demo_mode(
