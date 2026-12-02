@@ -31,6 +31,17 @@ bundling its own CPython, so the only requirement is glibc 2.28 or later.
   `application/octet-stream` on a host without `/etc/mime.types`, such as the
   container image and minimal systems running the packages; the dashboard's
   static handler in `api/app.py` now names both on any host
+- Added: the app icon is the README's logo everywhere. `tools/make_app_icons.py`
+  makes square copies of `logo-light.webp` and `logo-dark.webp`: the desktop
+  icon at the freedesktop sizes 16 to 512 (`packaging/linux/icons/`), and the
+  favicon at 32 and 192, light or dark with the browser's theme
+  (`dashboard/static/icons/`). `tests/test_app_icons.py` fails when a logo
+  changes and the icons were not made again
+- Changed: the dashboard's favicon is the square icon instead of the full logo
+  (`logo-light.webp`, 105 KB and not square)
+- Added: the `.deb` and `.rpm` install a menu entry with the icon
+  (`/usr/share/applications`, `/usr/share/icons/hicolor`); the AppImage
+  carries the same
 - Added: both smoke tests (`tools/docker_smoke_test.sh`,
   `packaging/linux/test.sh`) fetch every file under `dashboard/static` from
   the built image or package and compare it byte for byte with the checkout,

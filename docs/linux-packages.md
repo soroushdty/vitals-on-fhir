@@ -31,7 +31,7 @@ sudo dnf install ./vitals-on-fhir-VERSION-1.x86_64.rpm     # openSUSE: sudo zypp
 vitals-on-fhir
 ```
 
-Both put the service in `/opt/vitals-on-fhir` and the `vitals-on-fhir` command in `/usr/bin`. They recommend BlueZ (`bluez`), the Linux Bluetooth stack, which a real device needs and simulated data does not. Remove them with `sudo apt remove vitals-on-fhir` or `sudo dnf remove vitals-on-fhir`.
+Both put the service in `/opt/vitals-on-fhir` and the `vitals-on-fhir` command in `/usr/bin`. They also add a menu entry, with the project's logo as its icon, that starts the service in a terminal. They recommend BlueZ (`bluez`), the Linux Bluetooth stack, which a real device needs and simulated data does not. Remove them with `sudo apt remove vitals-on-fhir` or `sudo dnf remove vitals-on-fhir`.
 
 **AppImage:**
 
@@ -76,6 +76,8 @@ Each format holds the same bundle:
 - `python/`: CPython (a relocatable [python-build-standalone](https://github.com/astral-sh/python-build-standalone) build, fetched and checked by uv), with the dependencies at the versions pinned in `uv.lock`, each checked against its hash, and the project itself. Its GUI toolkit and `pip` are removed, and all modules are compiled ahead, so the service never writes into the install.
 - `bin/vitals-on-fhir`: the launcher. It starts the bundled Python with `-P` (no module is ever loaded from the folder you start it in, so a stray `bleak.py` there cannot stand in for the real one) and `-s` (your own `~/.local` packages are ignored).
 - `LICENSE`, `NOTICE`, `README.md`, and `examples/`.
+
+The icon of the menu entry (and the dashboard's favicon) is the logo at the top of the README, as square copies at each size that `tools/make_app_icons.py` makes. After changing the logo, run it again; a test fails until you do.
 
 ## Build them yourself
 

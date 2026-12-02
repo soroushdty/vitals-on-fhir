@@ -96,6 +96,16 @@ install -m 644 "$root/config.yaml.example" "$bundle/examples/config.yaml.example
 chmod -R u+rwX,go=rX "$bundle"
 echo "bundle: $(du -sh "$bundle" | cut -f1)"
 
+# The desktop entry and the icon at every size (sized copies of the README's
+# logo, from tools/make_app_icons.py), in the freedesktop layout under
+# share/: the .deb and .rpm install it to /usr/share, the AppImage carries it.
+desktop="$work/desktop/share"
+install -D -m 644 "$here/vitals-on-fhir.desktop" "$desktop/applications/vitals-on-fhir.desktop"
+for size in 16 24 32 48 64 128 256 512; do
+    install -D -m 644 "$here/icons/vitals-on-fhir-$size.png" \
+        "$desktop/icons/hicolor/${size}x${size}/apps/vitals-on-fhir.png"
+done
+
 # 3. Tarball.
 tarball="$out/vitals-on-fhir-$version-linux-$arch.tar.gz"
 tar -C "$work/bundle" --owner=0 --group=0 --numeric-owner \
@@ -118,10 +128,12 @@ runtime=$(fetch "https://github.com/AppImage/type2-runtime/releases/download/$AP
     "$(eval echo "\$APPIMAGE_RUNTIME_SHA256_$arch")" "appimage-runtime-$APPIMAGE_RUNTIME_VERSION-$arch")
 chmod +x "$appimagetool"
 appdir="$work/AppDir"
-mkdir -p "$appdir/opt"
+mkdir -p "$appdir/opt" "$appdir/usr"
 cp -a "$bundle" "$appdir/opt/vitals-on-fhir"
 install -m 755 "$here/AppRun" "$appdir/AppRun"
-install -m 644 "$here/vitals-on-fhir.desktop" "$here/vitals-on-fhir.png" "$appdir/"
+cp -a "$work/desktop/share" "$appdir/usr/"
+install -m 644 "$here/vitals-on-fhir.desktop" "$appdir/"
+install -m 644 "$here/icons/vitals-on-fhir-256.png" "$appdir/vitals-on-fhir.png"
 appimage="$out/vitals-on-fhir-$version-$arch.AppImage"
 # Extract-and-run: no FUSE needed on the build machine.
 ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$appimagetool" --no-appstream \

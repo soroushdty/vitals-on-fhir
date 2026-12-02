@@ -212,7 +212,7 @@ def test_logo_variants_are_transparent_and_follow_the_theme() -> None:
     assert html.count('src="logo-light.webp"') == 2  # the top bar's mark and the start screen's
     assert html.count('src="logo-dark.webp"') == 2
     assert html.count("for-light") == html.count("for-dark") == 2
-    assert 'rel="icon" href="logo-light.webp"' in html
+    assert 'href="icons/icon-light-32.png"' in html  # the favicon: tests/test_app_icons.py
     assert ".for-dark {\n  display: none;" in css
     assert ':root[data-theme="dark"] .for-light' in css
     dark_source = (

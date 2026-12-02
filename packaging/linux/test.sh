@@ -98,20 +98,23 @@ bad = [os.path.join(d, n) for d, ds, fs in os.walk(\"/opt/vitals-on-fhir\") for 
        if not os.path.islink(os.path.join(d, n)) and os.lstat(os.path.join(d, n)).st_mode & 0o022]
 sys.exit(\"FAIL: group- or world-writable: %s\" % bad[:5]) if bad else print(\"ok: nothing in /opt/vitals-on-fhir is group- or world-writable\")
 '"
-gone='if [ -e /opt/vitals-on-fhir ] || [ -e /usr/bin/vitals-on-fhir ]; then echo "FAIL: left behind after removal"; ls -la /opt/vitals-on-fhir /usr/bin/vitals-on-fhir; exit 1; fi; echo "ok: removed cleanly"'
+# The menu entry and icons the .deb and .rpm install, and must remove again.
+desktop_files="/usr/share/applications/vitals-on-fhir.desktop /usr/share/icons/hicolor/16x16/apps/vitals-on-fhir.png /usr/share/icons/hicolor/256x256/apps/vitals-on-fhir.png /usr/share/icons/hicolor/512x512/apps/vitals-on-fhir.png"
+installed="for f in $desktop_files; do [ -f \$f ] || { echo \"FAIL: \$f not installed\"; exit 1; }; done; echo \"ok: menu entry and icons installed\""
+gone='for f in /opt/vitals-on-fhir /usr/bin/vitals-on-fhir '"$desktop_files"'; do [ ! -e $f ] || { echo "FAIL: $f left behind after removal"; exit 1; }; done; echo "ok: removed cleanly"'
 
 for image in debian:12 ubuntu:24.04; do
     check "$image" \
         "apt-get install -y -qq --no-install-recommends /pkgs/$deb >/dev/null" \
         vitals-on-fhir "$opt_py" \
-        "$perms; apt-get purge -y -qq vitals-on-fhir >/dev/null; $gone"
+        "$installed; $perms; apt-get purge -y -qq vitals-on-fhir >/dev/null; $gone"
 done
 
 for image in rockylinux:8 fedora:latest; do
     check "$image" \
         "dnf install -y -q --disablerepo='*' --setopt=install_weak_deps=False /pkgs/$rpm" \
         vitals-on-fhir "$opt_py" \
-        "$perms; dnf remove -y -q vitals-on-fhir; $gone"
+        "$installed; $perms; dnf remove -y -q vitals-on-fhir; $gone"
 done
 
 # The globs expand in the container, where the tarball is unpacked.

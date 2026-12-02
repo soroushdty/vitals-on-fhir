@@ -43,6 +43,26 @@ contents:
   - src: /opt/vitals-on-fhir/bin/vitals-on-fhir
     dst: /usr/bin/vitals-on-fhir
     type: symlink
+  # The menu entry and its icon: the README's logo at the freedesktop sizes
+  # (build.sh stages them in ../desktop).
+  - src: ../desktop/share/applications/vitals-on-fhir.desktop
+    dst: /usr/share/applications/vitals-on-fhir.desktop
+  - src: ../desktop/share/icons/hicolor/16x16/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/16x16/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/24x24/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/24x24/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/32x32/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/32x32/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/48x48/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/48x48/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/64x64/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/64x64/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/128x128/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/128x128/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/256x256/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/256x256/apps/vitals-on-fhir.png
+  - src: ../desktop/share/icons/hicolor/512x512/apps/vitals-on-fhir.png
+    dst: /usr/share/icons/hicolor/512x512/apps/vitals-on-fhir.png
   - src: ./vitals-on-fhir/LICENSE
     dst: /usr/share/doc/vitals-on-fhir/copyright
     packager: deb
