@@ -48,6 +48,10 @@
  * Every Observation is also shown as JSON in the FHIR resources card, and the
  * Device it references is read from GET /fhir/Device/{id} and summarised in
  * the sidebar and the top bar.
+ *
+ * Once connected, the top bar's Settings button opens the Settings screen
+ * (settings.js, ADR-0008) when the server has GET /settings. The connection
+ * stays open there; a device change reloads the simulator panel.
  */
 
 (function () {
@@ -183,6 +187,8 @@
     els.homeView = document.getElementById("home-view");
     els.appView = document.getElementById("app-view");
     els.homeButton = document.getElementById("home-button");
+    els.settingsView = document.getElementById("settings-view");
+    els.settingsButton = document.getElementById("settings-button");
     els.tokenField = document.getElementById("token-field");
     els.connectError = document.getElementById("connect-error");
     els.demoBadge = document.getElementById("demo-badge");
@@ -783,11 +789,17 @@
   }
 
   function refreshDevice() {
-    if (!deviceReference) {
+    var reference = deviceReference;
+    if (!reference) {
       return;
     }
-    fetchResource(deviceReference)
-      .then(renderDevice)
+    fetchResource(reference)
+      .then(function (device) {
+        // A slower answer for a device that was replaced (Settings) is dropped.
+        if (reference === deviceReference) {
+          renderDevice(device);
+        }
+      })
       .catch(function () {
         /* keep whatever is shown */
       });
@@ -1293,12 +1305,37 @@
     els.connectError.hidden = !message;
   }
 
-  // Show one screen. Home and the device chip belong to the app screen's top bar.
+  // Show one screen: "home", "app" or "settings". Home and Settings belong to
+  // the top bar once connected; the connection stays open on the Settings screen.
   function showView(view) {
     els.homeView.hidden = view !== "home";
     els.appView.hidden = view !== "app";
-    els.homeButton.hidden = view !== "app";
+    els.settingsView.hidden = view !== "settings";
+    els.homeButton.hidden = view === "home";
+    els.settingsButton.setAttribute("aria-pressed", view === "settings" ? "true" : "false");
     window.scrollTo(0, 0);
+    if (view === "app") {
+      drawChart(); // the chart had no width while hidden
+    }
+  }
+
+  // The Settings screen (settings.js), given what it needs from this file.
+  var settingsScreen = null;
+
+  function startSettingsScreen() {
+    if (typeof window.vofSettings !== "function") {
+      return;
+    }
+    settingsScreen = window.vofSettings({
+      authHeaders: authHeaders,
+      showView: showView,
+      // A new adapter may or may not be the simulated heart rate.
+      afterApply: function (reconnected) {
+        if (reconnected) {
+          loadScenarios();
+        }
+      },
+    });
   }
 
   function enterApp(token) {
@@ -1309,6 +1346,9 @@
     drawChart(); // now that the chart has a width
     openSocket(currentToken);
     loadScenarios();
+    if (settingsScreen) {
+      settingsScreen.probe();
+    }
   }
 
   // Close the connection and clear everything the session showed.
@@ -1334,6 +1374,9 @@
     els.deviceChip.hidden = true;
     els.simCard.hidden = true;
     clearReadingCounts();
+    if (settingsScreen) {
+      settingsScreen.reset();
+    }
     resetDisplay();
     setStatus("Not connected", null);
     showConnectionReason(null);
@@ -1418,6 +1461,7 @@
     });
     initChart();
     drawChart();
+    startSettingsScreen();
     // Nothing connects until the start screen's "I understand".
     checkAuthRequired();
     // Slide the window forward between readings (and across disconnects).

@@ -52,8 +52,9 @@ vitals-on-fhir/
 │       ├── dashboard/           # Static assets + DashboardBroadcaster
 │       │   ├── __init__.py
 │       │   ├── broadcaster.py   # DashboardBroadcaster (ObservationSink + WS push)
-│       │   └── static/          # HTML, CSS, JS, bundled font (fonts/, OFL) — no build step
+│       │   └── static/          # HTML, CSS, JS (app.js, settings.js), bundled font (fonts/, OFL) — no build step
 │       ├── config.py            # pydantic-settings Settings class
+│       ├── settings_editor.py   # What the Settings page shows and changes; writes config.yaml (ADR-0008)
 │       └── cli.py               # Composition root — the only module that imports concrete classes
 ├── tests/                       # Mirrors src/vitals_on_fhir/; plus cross-cutting tests
 │   ├── vitals/
@@ -93,6 +94,7 @@ vitals-on-fhir/
 | `api/` | HTTP routes and auth | Business logic, storage implementation |
 | `dashboard/` | WebSocket push and static UI | HTTP routes, auth logic |
 | `config.py` | Typed settings loaded from environment | Everything else |
+| `settings_editor.py` | Which settings the dashboard may change, their sources, writing `config.yaml` | Applying changes (that is `cli.py`) |
 | `cli.py` | Composition root: wires everything together | Business logic |
 
 ## Dependency direction rules
@@ -109,7 +111,7 @@ Enforced by `tests/test_dependency_directions.py`. A failing test means a forbid
 | `store` | `adapters`, `validation`, `api`, `dashboard`, `cli` |
 | `api` | `adapters`, `validation`, `pipeline`, `dashboard`, `cli` |
 | `dashboard` | `adapters`, `validation`, `api`, `cli` |
-| top-level modules (`config.py`, `__init__.py`) | `cli` |
+| top-level modules (`config.py`, `settings_editor.py`, `__init__.py`) | `cli` |
 
 `cli.py` is the only module that may import from all packages.
 

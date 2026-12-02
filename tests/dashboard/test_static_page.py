@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Structure of the static dashboard page (no browser, no server).
 
-The page has two screens under one top bar. The start screen carries the safety
+The page has three screens under one top bar. The start screen carries the safety
 and scope notes and the access token; nothing connects until "I understand". The
 app screen has the device details and the simulator in a sidebar, and the
 connection status, the latest reading and the FHIR resource viewer in the main
-column; Home in the top bar leads back. Readings are presented by their LOINC
-code, for each of the five vital signs (#51). The page loads nothing from a third
-party: its font is served with it.
+column; Home in the top bar leads back. Settings, also in the top bar once
+connected, shows every setting and changes some of them (ADR-0008). Readings
+are presented by their LOINC code, for each of the five vital signs (#51). The
+page loads nothing from a third party: its font is served with it.
 """
 
 from __future__ import annotations
@@ -19,6 +20,13 @@ from pathlib import Path
 import pytest
 
 from vitals_on_fhir.fhir.builders import BLUETOOTH_ADDRESS_SYSTEM, LOCAL_IDENTIFIER_SYSTEM
+from vitals_on_fhir.settings_editor import (
+    DEVICE_FIELDS,
+    EDITABLE_FIELDS,
+    MOCK_ADAPTERS,
+    RANGE_PAIRS,
+    READ_ONLY_FIELDS,
+)
 from vitals_on_fhir.validation import (
     ComponentRangeValidator,
     DeviceStatusValidator,
@@ -99,14 +107,15 @@ def test_start_screen_has_the_notes_and_the_token() -> None:
 
 
 def test_app_screen_has_no_token_field_and_a_home_button() -> None:
-    """The token is asked for only on the start screen; Home (app screen only) leads back."""
+    """The token is asked for only on the start screen; Home (once connected) leads back."""
     outline = _outline()
     show_view = _function_body(_script(), "showView")
 
     assert "app-view" not in outline.ancestors["token-input"]
+    assert "settings-view" not in outline.ancestors["token-input"]
     assert "home-view" not in outline.ancestors["home-button"]
     assert "hidden" in outline.attributes["home-button"]
-    assert 'els.homeButton.hidden = view !== "app";' in show_view
+    assert 'els.homeButton.hidden = view === "home";' in show_view
     assert "home" in _text_inside(outline, "home-button")
     assert "home-view" not in outline.ancestors["reading-card"]
 
@@ -441,3 +450,75 @@ def test_font_is_served_with_the_page_and_nothing_is_fetched_from_elsewhere() ->
         assert not attribute.startswith(("http:", "https:", "//")) or attribute == (
             "https://github.com/soroushdty/vitals-on-fhir"
         ), attribute
+
+
+# --- Settings screen (ADR-0008) ------------------------------------------------
+
+
+def _settings_script() -> str:
+    return (_STATIC / "settings.js").read_text(encoding="utf-8")
+
+
+def _js_list(script: str, name: str) -> list[str]:
+    match = re.search(rf"var {name} = \[([^\]]*)\]", script)
+    assert match, name
+    return re.findall(r'"([^"]+)"', match.group(1))
+
+
+def test_settings_button_appears_only_once_connected() -> None:
+    """Settings sits in the top bar, hidden until the server says it has GET /settings."""
+    outline = _outline()
+    script = _script()
+
+    assert "hidden" in outline.attributes["settings-button"]
+    assert "home-view" not in outline.ancestors["settings-button"]
+    assert "hidden" in outline.attributes["settings-view"]
+    assert "settingsScreen.probe()" in _function_body(script, "enterApp")
+    assert "settingsScreen.reset()" in _function_body(script, "disconnect")
+    assert 'els.settingsView.hidden = view !== "settings";' in _function_body(script, "showView")
+
+
+def test_settings_script_loads_before_the_app_script() -> None:
+    """app.js hands settings.js what it needs, so settings.js must be defined first."""
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+
+    assert html.index('src="settings.js"') < html.index('src="app.js"')
+
+
+def test_every_editable_setting_has_one_input() -> None:
+    """The page has an input for each setting the server lets it change, and no other."""
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+    inputs = re.findall(r'class="set-input" data-field="([a-z0-9_]+)"', html)
+
+    assert sorted(inputs) == sorted(EDITABLE_FIELDS)
+
+
+def test_read_only_settings_are_shown_but_have_no_input() -> None:
+    """Storage, network and demo mode are shown, never as a field to type in."""
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+
+    assert sorted(re.findall(r'data-show="([a-z_]+)"', html)) == sorted(READ_ONLY_FIELDS)
+
+
+def test_settings_page_and_server_agree_on_ranges_and_device_fields() -> None:
+    """The page's lists match settings_editor, so its checks and messages match the server's."""
+    script = _settings_script()
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+
+    assert _js_list(script, "DEVICE_FIELDS") == list(DEVICE_FIELDS)
+    rows = re.findall(r'<tr data-low="([a-z0-9_]+)" data-high="([a-z0-9_]+)">', html)
+    assert rows == [tuple(pair) for pair in RANGE_PAIRS]
+    for low, high in RANGE_PAIRS:
+        assert f'["{low}", "{high}"]' in script
+    for name in MOCK_ADAPTERS:
+        assert f'"{name}"' in script, name
+
+
+def test_the_settings_page_never_handles_the_token_value() -> None:
+    """It shows only whether a token is set, and stores nothing in the browser."""
+    script = _settings_script()
+
+    assert "api_token" not in script
+    assert "localStorage" not in script
+    assert "sessionStorage" not in script
+    assert "data.token.set" in script

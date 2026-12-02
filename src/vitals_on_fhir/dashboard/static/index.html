@@ -17,8 +17,8 @@
   <script src="theme.js"></script>
 </head>
 <body>
-  <!-- Top bar on both screens: the name, the device in use (app screen only),
-       Home (app screen only), the theme switch and the repository link. -->
+  <!-- Top bar on every screen: the name, the device in use, Home and Settings
+       (once connected), the theme switch and the repository link. -->
   <header class="top">
     <div class="brand">
       <!-- style.css shows the logo variant for the active theme. -->
@@ -40,6 +40,12 @@
               title="Disconnect and return to the start page">
         <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5M3.5 6.5v7h3.5v-4h2v4h3.5v-7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Home
+      </button>
+      <!-- Opens the Settings screen and back (settings.js, ADR-0008). -->
+      <button type="button" class="btn" id="settings-button" hidden aria-pressed="false"
+              aria-controls="settings-view" title="Device, plausible ranges and time zones">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h6M11 4.5h3M2 11.5h2M7 11.5h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9.5" cy="4.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.5" cy="11.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        Settings
       </button>
       <!-- One switch: it names the theme it changes to (theme.js). -->
       <button type="button" class="btn theme-toggle" id="theme-toggle" data-theme-toggle>
@@ -300,6 +306,215 @@
     </div>
   </div>
 
+  <!-- Settings screen (ADR-0008): every setting, where its value comes from,
+       and the ones that can be changed here. settings.js reads GET /settings
+       and saves with PUT /settings, which writes config.yaml and applies the
+       changes without a restart. The access token is never shown. -->
+  <div class="view" id="settings-view" hidden>
+    <div class="layout">
+      <aside class="side" aria-label="Settings sections">
+        <section class="side-section">
+          <button type="button" class="link-button" id="settings-back">‹ Live monitor</button>
+          <h2 class="settings-title" id="settings-heading">Settings</h2>
+          <nav aria-label="Sections">
+            <ol class="settings-nav">
+              <li><a href="#set-device">Device</a></li>
+              <li><a href="#set-ranges">Plausible ranges</a></li>
+              <li><a href="#set-zones">Time zones</a></li>
+              <li><a href="#set-storage">Storage</a></li>
+              <li><a href="#set-network">Network and security</a></li>
+              <li><a href="#set-token">Access token</a></li>
+            </ol>
+          </nav>
+        </section>
+        <section class="side-section" aria-labelledby="set-file-heading">
+          <h2 id="set-file-heading">Where settings are saved</h2>
+          <p class="mono-path" id="set-config-path">config.yaml</p>
+          <p class="hint" id="set-config-note"></p>
+          <p class="sim-note">
+            A value set in the environment (<code>.env</code>, <code>VOF_…</code>) or on
+            the command line wins over this file. Those fields are locked here.
+          </p>
+        </section>
+        <section class="side-section" aria-labelledby="set-legend-heading">
+          <h2 id="set-legend-heading">Where each value comes from</h2>
+          <ul class="settings-legend">
+            <li><span class="src-badge src-default">Default</span> built in</li>
+            <li><span class="src-badge src-config">config.yaml</span> saved in the file</li>
+            <li><span class="src-badge src-env">Environment</span> locked</li>
+            <li><span class="src-badge src-edited">Edited</span> not saved yet</li>
+          </ul>
+        </section>
+      </aside>
+
+      <main class="app settings" aria-labelledby="settings-heading">
+        <section class="settings-bar" id="settings-bar" aria-label="Unsaved changes" hidden>
+          <span class="bar-dot" aria-hidden="true"></span>
+          <strong id="settings-bar-title">Unsaved changes</strong>
+          <span class="bar-text" id="settings-bar-text"></span>
+          <button type="button" class="btn" id="settings-discard">Discard</button>
+          <button type="button" class="btn primary" id="settings-save">Save and apply</button>
+          <a class="btn primary" id="settings-show-yaml" href="#set-yaml" hidden>Show the YAML</a>
+        </section>
+
+        <p class="notice lv-ok" id="settings-applied" role="status" aria-live="polite" hidden>
+          <span class="ic" aria-hidden="true">✓</span>
+          <span><strong>Saved to config.yaml and applied.</strong> <span id="settings-applied-text"></span></span>
+        </p>
+        <p class="notice lv-err" id="settings-error" role="alert" hidden>
+          <span class="ic" aria-hidden="true">!</span>
+          <span id="settings-error-text"></span>
+        </p>
+        <p class="notice lv-warn" id="settings-readonly" hidden>
+          <span class="ic" aria-hidden="true">!</span>
+          <span id="settings-readonly-text"></span>
+        </p>
+
+        <section class="card" id="set-device" aria-labelledby="set-device-heading">
+          <h2 id="set-device-heading">Device</h2>
+          <p class="hint">Applying reconnects to the device. Readings already stored are kept.</p>
+          <div class="settings-grid">
+            <div class="set-field" data-field="adapter">
+              <div class="set-label"><label for="set-adapter">Adapter</label><span class="src-badge"></span></div>
+              <select id="set-adapter" class="set-input" data-field="adapter"></select>
+              <p class="hint set-hint" data-hint="Which device the readings come from. Simulated adapters need no device."></p>
+            </div>
+            <div class="set-field" data-field="device_name">
+              <div class="set-label"><label for="set-device_name">Device name filter</label><span class="src-badge"></span></div>
+              <input id="set-device_name" class="set-input" data-field="device_name" type="text"
+                     autocomplete="off" spellcheck="false" placeholder="Any matching device" />
+              <p class="hint set-hint" data-hint="Part of the name the device advertises, any case. Empty takes the first device that matches."></p>
+            </div>
+            <div class="set-field" data-field="device_user_id">
+              <div class="set-label"><label for="set-device_user_id">Device user (shared cuff or scale)</label><span class="src-badge"></span></div>
+              <input id="set-device_user_id" class="set-input" data-field="device_user_id" type="number"
+                     min="0" max="254" step="1" placeholder="Not set" />
+              <p class="hint set-hint" data-hint="Only this user’s readings are kept, 0 to 254. Empty keeps every user’s."></p>
+            </div>
+            <div class="set-field" data-field="mock_interval">
+              <div class="set-label"><label for="set-mock_interval">Seconds between simulated readings</label><span class="src-badge"></span></div>
+              <input id="set-mock_interval" class="set-input" data-field="mock_interval" type="number"
+                     min="0.1" step="0.1" />
+              <p class="hint set-hint" data-hint="Simulated adapters only."></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="set-ranges" aria-labelledby="set-ranges-heading">
+          <h2 id="set-ranges-heading">Plausible ranges</h2>
+          <p class="hint">
+            A reading outside its range is rejected as implausible. These are limits of
+            what a device can sensibly report, not clinical thresholds. Applied to the
+            next reading.
+          </p>
+          <div class="table-scroll">
+            <table class="ranges">
+              <thead>
+                <tr><th scope="col">Vital sign</th><th scope="col">Lowest</th><th scope="col">Highest</th><th scope="col">Unit</th><th scope="col">From</th></tr>
+              </thead>
+              <tbody>
+                <tr data-low="hr_min" data-high="hr_max"><th scope="row">Heart rate<span class="set-error"></span></th>
+                  <td><input class="set-input" data-field="hr_min" type="number" step="any" aria-label="Heart rate, lowest" /></td>
+                  <td><input class="set-input" data-field="hr_max" type="number" step="any" aria-label="Heart rate, highest" /></td>
+                  <td>/min</td><td><span class="src-badge"></span></td></tr>
+                <tr data-low="bp_systolic_min" data-high="bp_systolic_max"><th scope="row">Systolic pressure<span class="set-error"></span></th>
+                  <td><input class="set-input" data-field="bp_systolic_min" type="number" step="any" aria-label="Systolic pressure, lowest" /></td>
+                  <td><input class="set-input" data-field="bp_systolic_max" type="number" step="any" aria-label="Systolic pressure, highest" /></td>
+                  <td>mmHg</td><td><span class="src-badge"></span></td></tr>
+                <tr data-low="bp_diastolic_min" data-high="bp_diastolic_max"><th scope="row">Diastolic pressure<span class="set-error"></span></th>
+                  <td><input class="set-input" data-field="bp_diastolic_min" type="number" step="any" aria-label="Diastolic pressure, lowest" /></td>
+                  <td><input class="set-input" data-field="bp_diastolic_max" type="number" step="any" aria-label="Diastolic pressure, highest" /></td>
+                  <td>mmHg</td><td><span class="src-badge"></span></td></tr>
+                <tr data-low="spo2_min" data-high="spo2_max"><th scope="row">Oxygen saturation<span class="set-error"></span></th>
+                  <td><input class="set-input" data-field="spo2_min" type="number" step="any" aria-label="Oxygen saturation, lowest" /></td>
+                  <td><input class="set-input" data-field="spo2_max" type="number" step="any" aria-label="Oxygen saturation, highest" /></td>
+                  <td>%</td><td><span class="src-badge"></span></td></tr>
+                <tr data-low="temp_min" data-high="temp_max"><th scope="row">Body temperature<span class="set-error"></span></th>
+                  <td><input class="set-input" data-field="temp_min" type="number" step="any" aria-label="Body temperature, lowest" /></td>
+                  <td><input class="set-input" data-field="temp_max" type="number" step="any" aria-label="Body temperature, highest" /></td>
+                  <td>°C</td><td><span class="src-badge"></span></td></tr>
+                <tr data-low="weight_min" data-high="weight_max"><th scope="row">Body weight<span class="set-error"></span></th>
+                  <td><input class="set-input" data-field="weight_min" type="number" step="any" aria-label="Body weight, lowest" /></td>
+                  <td><input class="set-input" data-field="weight_max" type="number" step="any" aria-label="Body weight, highest" /></td>
+                  <td>kg</td><td><span class="src-badge"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" id="set-zones" aria-labelledby="set-zones-heading">
+          <h2 id="set-zones-heading">Time zones</h2>
+          <div class="settings-grid">
+            <div class="set-field" data-field="timezone">
+              <div class="set-label"><label for="set-timezone">Device timestamps</label><span class="src-badge"></span></div>
+              <input id="set-timezone" class="set-input" data-field="timezone" type="text" list="set-zone-list"
+                     autocomplete="off" spellcheck="false" />
+              <p class="hint set-hint" data-hint="The zone of a device timestamp that has none: local (this computer), UTC, or a name like Europe/London. Applying reconnects to the device."></p>
+            </div>
+            <div class="set-field" data-field="search_timezone">
+              <div class="set-label"><label for="set-search_timezone">FHIR date search</label><span class="src-badge"></span></div>
+              <input id="set-search_timezone" class="set-input" data-field="search_timezone" type="text" list="set-zone-list"
+                     autocomplete="off" spellcheck="false" />
+              <p class="hint set-hint" data-hint="The zone of a ?date= search without an offset. UTC gives the same results on any computer."></p>
+            </div>
+          </div>
+          <datalist id="set-zone-list"></datalist>
+        </section>
+
+        <section class="card" id="set-storage" aria-labelledby="set-storage-heading">
+          <div class="card-head">
+            <h2 id="set-storage-heading">Storage</h2>
+            <span class="lock-note"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Read-only here: edit config.yaml and restart</span>
+          </div>
+          <p class="hint">Changing these mid-session would mix two patients or drop readings already stored.</p>
+          <dl class="settings-props">
+            <div><dt>Patient ID</dt><dd class="mono" data-show="patient_id">—</dd></div>
+            <div><dt>Observations kept in memory</dt><dd data-show="store_max">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="card" id="set-network" aria-labelledby="set-network-heading">
+          <div class="card-head">
+            <h2 id="set-network-heading">Network and security</h2>
+            <span class="lock-note"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Read-only here: edit config.yaml and restart</span>
+          </div>
+          <p class="hint">
+            Not changeable from a browser: a wrong address could expose the service to the
+            network or cut this page off, and demo mode turns authentication off.
+          </p>
+          <dl class="settings-props">
+            <div><dt>Address</dt><dd class="mono" data-show="host">—</dd></div>
+            <div><dt>Port</dt><dd data-show="port">—</dd></div>
+            <div><dt>Demo mode</dt><dd data-show="demo_mode">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="card" id="set-token" aria-labelledby="set-token-heading">
+          <h2 id="set-token-heading">Access token</h2>
+          <p class="token-state"><span class="status-dot" id="set-token-dot" aria-hidden="true"></span><strong id="set-token-title">—</strong><span class="hint-inline" id="set-token-text"></span></p>
+          <p class="notice lv-info">
+            <span class="ic" aria-hidden="true">i</span>
+            <span>
+              The token is never shown or changed from this page. To set or change it, put
+              <code>VOF_API_TOKEN</code> in <code>.env</code> or the environment and restart
+              the service. It does not belong in config.yaml, which is meant to be shareable.
+            </span>
+          </p>
+        </section>
+
+        <section class="card" id="set-yaml" aria-labelledby="set-yaml-heading" hidden>
+          <div class="card-head">
+            <h2 id="set-yaml-heading">Your changes as YAML</h2>
+            <button type="button" class="btn small" id="settings-copy">Copy</button>
+          </div>
+          <p class="hint">Add these lines to config.yaml on the host, then restart the service.</p>
+          <pre class="json yaml" id="settings-yaml" tabindex="0"># No changes yet</pre>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="settings.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -19,6 +19,14 @@ inclusion: always
 - `demo_mode: false` (or `--no-demo`) restores the strict rule: a missing token is a startup error.
 - An empty `VOF_API_TOKEN=` counts as no token, never as an empty password.
 
+### Settings page (ADR-0008)
+
+- `GET`/`PUT /settings` need the token like every other request. They never return the token, in whole or in part: only whether one is set and by which variable.
+- The token, `host`, `port`, `demo_mode`, `patient_id` and `store_max` cannot be changed from the page.
+- In demo mode (no token), saving is refused unless the service listens on a loopback address.
+- The rule that a real device needs a token applies to a change of adapter as at startup.
+- Changes are logged by setting name only, never by value.
+
 ## Network binding
 
 - The service binds to `127.0.0.1` by default (`VOF_HOST`). This is a security default, not a convenience default. Remote access is a roadmap item; the MVP must not be exposed to untrusted networks.
