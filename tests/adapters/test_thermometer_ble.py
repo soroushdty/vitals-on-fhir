@@ -11,8 +11,9 @@ Two concerns live here, mirroring the pulse-oximeter adapter tests:
   in-memory fake ``bleak`` (no real Bluetooth stack, no ``hardware`` marker),
   confirming through the adapter's public surface and its real
   ``TemperatureMeasurementParser``: state transitions, a ``None`` parse result
-  is dropped, ``disconnect()`` unblocks a waiting ``vitals()`` consumer, and a
-  quiet interval while connected is not a disconnection.
+  is dropped, ``disconnect()`` unblocks a waiting ``vitals()`` consumer, a
+  quiet interval while connected is not a disconnection, and the static
+  Temperature Type characteristic (``0x2A1D``) gives readings a body site (#26).
 
 ``bleak`` is never imported in this file (no ``hardware`` marker).
 
@@ -33,9 +34,10 @@ from vitals_on_fhir.adapters.base import ConnectionState
 from vitals_on_fhir.adapters.builtin.thermometer_ble import (
     HEALTH_THERMOMETER_SERVICE_UUID,
     TEMPERATURE_MEASUREMENT_UUID,
+    TEMPERATURE_TYPE_UUID,
     HealthThermometerBleAdapter,
 )
-from vitals_on_fhir.vitals import BodyTemperature
+from vitals_on_fhir.vitals import BodySite, BodyTemperature
 
 
 def _encode_float(mantissa: int, exponent: int = 0) -> bytes:
@@ -55,6 +57,13 @@ def _valid_temp_payload(celsius: float = 37.0) -> bytes:
     return bytes([0x00]) + _encode_float(mantissa, exponent=-1)
 
 
+def _temp_payload_with_type(temperature_type: int, celsius: float = 37.0) -> bytes:
+    """Build a Celsius payload whose Temperature Type field (flags bit 2) is *temperature_type*."""
+    return (
+        bytes([0x04]) + _encode_float(round(celsius * 10), exponent=-1) + bytes([temperature_type])
+    )
+
+
 def _reserved_temp_payload() -> bytes:
     """Build a payload whose temperature FLOAT is a reserved/unusable value (parser -> None)."""
     return bytes([0x00]) + _encode_float(0x007FFFFF, exponent=0)  # NaN reserved mantissa
@@ -67,14 +76,37 @@ class _FakeDevice:
     address = "AA:BB:CC:DD:EE:FF"
 
 
-class _FakeClient:
-    """Minimal async stand-in for ``bleak.BleakClient`` recording the notify callback."""
+class _CharacteristicNotFound(Exception):
+    """Stands in for ``bleak``'s error for a characteristic the device does not have."""
 
-    def __init__(self, device: object, disconnected_callback: object = None) -> None:
+
+class _FakeClient:
+    """Minimal async stand-in for ``bleak.BleakClient`` recording the notify callback.
+
+    ``read_gatt_char`` serves the readable characteristics in *characteristics*:
+    a value is returned, an exception is raised, and a missing UUID raises
+    ``_CharacteristicNotFound``.
+    """
+
+    def __init__(
+        self,
+        device: object,
+        disconnected_callback: object = None,
+        characteristics: dict[str, bytes | Exception] | None = None,
+    ) -> None:
         self._device = device
         self._disconnected_callback = disconnected_callback
+        self._characteristics = dict(characteristics or {})
         self.notify_callback: Callable[[object, bytearray], None] | None = None
         self.connected = False
+
+    async def read_gatt_char(self, uuid: str) -> bytearray:
+        value = self._characteristics.get(uuid)
+        if value is None:
+            raise _CharacteristicNotFound(f"Characteristic {uuid} was not found!")
+        if isinstance(value, Exception):
+            raise value
+        return bytearray(value)
 
     async def connect(self) -> None:
         self.connected = True
@@ -102,12 +134,14 @@ class _FakeBleak:
 
     BleakScanner = _FakeScanner
     clients: list[_FakeClient] = []
+    #: Readable characteristics of the next client created.
+    characteristics: dict[str, bytes | Exception] = {}
 
     @classmethod
     def BleakClient(  # noqa: N802 - mirrors bleak's class name
         cls, device: object, disconnected_callback: object = None
     ) -> _FakeClient:
-        client = _FakeClient(device, disconnected_callback)
+        client = _FakeClient(device, disconnected_callback, cls.characteristics)
         cls.clients.append(client)
         return client
 
@@ -115,7 +149,8 @@ class _FakeBleak:
 @pytest.fixture
 def fake_bleak(monkeypatch: pytest.MonkeyPatch) -> type[_FakeBleak]:
     """Replace ``_import_bleak`` with a fresh in-memory fake bleak module."""
-    _FakeBleak.clients = []
+    monkeypatch.setattr(_FakeBleak, "clients", [])
+    monkeypatch.setattr(_FakeBleak, "characteristics", {})
     monkeypatch.setattr(ble_module, "_import_bleak", lambda: _FakeBleak)
     return _FakeBleak
 
@@ -250,3 +285,141 @@ def test_silence_between_readings_is_not_a_disconnection(
 
     asyncio.run(scenario())
     assert ConnectionState.RECONNECTING not in states
+
+
+# --- Static Temperature Type characteristic (0x2A1D, #26) ----------------------
+
+
+def test_temperature_type_uuid_is_standard() -> None:
+    """The static Temperature Type characteristic is ``0x2A1D``."""
+    assert TEMPERATURE_TYPE_UUID == "00002a1d-0000-1000-8000-00805f9b34fb"
+
+
+async def _first_readings(
+    adapter: HealthThermometerBleAdapter, count: int
+) -> list[BodyTemperature]:
+    """Collect the next *count* readings from ``adapter.vitals()``."""
+    readings: list[BodyTemperature] = []
+    async for vital in adapter.vitals():
+        assert isinstance(vital, BodyTemperature)
+        readings.append(vital)
+        if len(readings) == count:
+            break
+    return readings
+
+
+def _read_after_connecting(
+    fake_bleak: type[_FakeBleak], static_value: bytes | Exception | None, *payloads: bytes
+) -> list[BodyTemperature]:
+    """Connect to a thermometer with *static_value* at 0x2A1D, push *payloads*, read them back."""
+    if static_value is not None:
+        fake_bleak.characteristics = {TEMPERATURE_TYPE_UUID: static_value}
+    adapter = HealthThermometerBleAdapter()
+
+    async def scenario() -> list[BodyTemperature]:
+        await adapter.connect()
+        client = fake_bleak.clients[-1]
+        assert client.notify_callback is not None
+        for payload in payloads:
+            client.notify_callback(object(), bytearray(payload))
+        try:
+            return await _first_readings(adapter, len(payloads))
+        finally:
+            await adapter.disconnect()
+
+    return asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("value", "site"),
+    [(b"\x01", BodySite.ARMPIT), (b"\x06", BodySite.MOUTH), (b"\x09", BodySite.TYMPANUM)],
+)
+def test_static_temperature_type_gives_readings_a_body_site(
+    fake_bleak: type[_FakeBleak], value: bytes, site: BodySite
+) -> None:
+    """Readings without a Temperature Type field take the site read from 0x2A1D."""
+    (reading,) = _read_after_connecting(fake_bleak, value, _valid_temp_payload(36.6))
+    assert reading.body_site is site
+    assert reading.value == pytest.approx(36.6)
+
+
+def test_temperature_type_in_the_measurement_wins(fake_bleak: type[_FakeBleak]) -> None:
+    """A Temperature Type field in a measurement overrides the static characteristic."""
+    with_field, without_field = _read_after_connecting(
+        fake_bleak,
+        b"\x06",  # Mouth
+        _temp_payload_with_type(7),  # Rectum
+        _valid_temp_payload(),
+    )
+    assert with_field.body_site is BodySite.RECTUM
+    assert without_field.body_site is BodySite.MOUTH
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,  # the thermometer has no 0x2A1D
+        OSError("read failed"),
+        b"\x02",  # Body (general)
+        b"\x00",  # reserved
+        b"\x0a",  # reserved
+        b"",
+        b"\x06\x00",
+    ],
+    ids=["missing", "read-fails", "general", "reserved-0", "reserved-10", "empty", "too-long"],
+)
+def test_no_usable_static_temperature_type_gives_no_body_site(
+    fake_bleak: type[_FakeBleak], value: bytes | Exception | None
+) -> None:
+    """A missing characteristic, a failed read, or a value naming no site changes nothing."""
+    (reading,) = _read_after_connecting(fake_bleak, value, _valid_temp_payload())
+    assert reading.body_site is None
+    assert len(fake_bleak.clients) == 1  # connected on the first attempt
+
+
+def test_static_temperature_type_reaches_a_parser_built_before_connecting(
+    fake_bleak: type[_FakeBleak],
+) -> None:
+    """A consumer that starts ``vitals()`` before ``connect()`` still gets the site."""
+    fake_bleak.characteristics = {TEMPERATURE_TYPE_UUID: b"\x01"}
+    adapter = HealthThermometerBleAdapter()
+
+    async def scenario() -> BodyTemperature:
+        consumer = asyncio.create_task(_first_readings(adapter, 1))
+        await asyncio.sleep(0)  # the parser is built and the consumer waits
+        await adapter.connect()
+        fake_bleak.clients[-1].notify_callback(object(), bytearray(_valid_temp_payload()))
+        try:
+            (reading,) = await asyncio.wait_for(consumer, timeout=1.0)
+        finally:
+            await adapter.disconnect()
+        return reading
+
+    assert asyncio.run(scenario()).body_site is BodySite.ARMPIT
+
+
+def test_reconnect_rereads_the_static_temperature_type(fake_bleak: type[_FakeBleak]) -> None:
+    """A site from an earlier connection is not kept when the new one has none."""
+    fake_bleak.characteristics = {TEMPERATURE_TYPE_UUID: b"\x01"}
+    adapter = HealthThermometerBleAdapter()
+
+    async def scenario() -> list[BodyTemperature]:
+        await adapter.connect()
+        first = fake_bleak.clients[-1]
+        first.notify_callback(object(), bytearray(_valid_temp_payload()))
+        (before,) = await _first_readings(adapter, 1)
+
+        fake_bleak.characteristics = {}  # the device now answers without 0x2A1D
+        adapter._connection._on_disconnected(first)
+        while len(fake_bleak.clients) < 2 or adapter.state != ConnectionState.CONNECTED:
+            await asyncio.sleep(0)
+        fake_bleak.clients[-1].notify_callback(object(), bytearray(_valid_temp_payload()))
+        try:
+            (after,) = await asyncio.wait_for(_first_readings(adapter, 1), timeout=1.0)
+        finally:
+            await adapter.disconnect()
+        return [before, after]
+
+    before, after = asyncio.run(scenario())
+    assert before.body_site is BodySite.ARMPIT
+    assert after.body_site is None

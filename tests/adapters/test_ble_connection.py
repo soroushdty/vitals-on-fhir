@@ -583,3 +583,88 @@ def test_an_error_without_a_message_is_named_in_the_warning(
     with caplog.at_level("WARNING", logger=ble_module.__name__):
         asyncio.run(scenario())
     assert "BLE device not connected: TimeoutError." in caplog.records[0].getMessage()
+
+
+# --- Characteristics read once on connecting (#26) -----------------------------
+
+_STATIC_UUID = "00002a1d-0000-1000-8000-00805f9b34fb"
+
+
+def _reading_connection(handler: Callable[[bytes | None], None]) -> BleConnection:
+    """Build a ``BleConnection`` that reads ``_STATIC_UUID`` on connecting."""
+    return BleConnection(
+        service_uuid=_SERVICE_UUID,
+        characteristic_uuid=_CHARACTERISTIC_UUID,
+        matches=lambda _adv: True,
+        parser_factory=lambda: _StubParser(_hr_from_nonempty),
+        read_on_connect={_STATIC_UUID: handler},
+    )
+
+
+def test_characteristic_is_read_before_subscribing(
+    fake_bleak: type[_FakeBleak], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The handler gets the value before any notification of the connection can be queued."""
+    reads: list[str] = []
+    seen: list[tuple[bytes | None, bool]] = []
+
+    async def read_gatt_char(self: _FakeClient, uuid: str) -> bytearray:
+        reads.append(uuid)
+        return bytearray(b"\x06")
+
+    monkeypatch.setattr(_FakeClient, "read_gatt_char", read_gatt_char, raising=False)
+
+    def handler(value: bytes | None) -> None:
+        seen.append((value, fake_bleak.clients[-1].notify_callback is None))
+
+    conn = _reading_connection(handler)
+
+    async def scenario() -> None:
+        await conn.connect()
+        assert conn.state == ConnectionState.CONNECTED
+        await conn.disconnect()
+
+    asyncio.run(scenario())
+    assert reads == [_STATIC_UUID]
+    assert seen == [(b"\x06", True)]  # bytes, and not yet subscribed
+
+
+def test_missing_characteristic_gives_none_and_still_connects(
+    fake_bleak: type[_FakeBleak], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A characteristic the device lacks (or a failed read) is not a connection failure."""
+
+    async def read_gatt_char(self: _FakeClient, uuid: str) -> bytearray:
+        raise LookupError(f"Characteristic {uuid} was not found!")
+
+    monkeypatch.setattr(_FakeClient, "read_gatt_char", read_gatt_char, raising=False)
+    seen: list[bytes | None] = []
+    conn = _reading_connection(seen.append)
+
+    async def scenario() -> None:
+        await conn.connect()
+        assert conn.state == ConnectionState.CONNECTED
+        assert fake_bleak.clients[-1].notify_callback is not None
+        await conn.disconnect()
+
+    asyncio.run(scenario())
+    assert seen == [None]
+    assert len(fake_bleak.clients) == 1  # no retry
+
+
+def test_cancelled_read_closes_the_link(
+    fake_bleak: type[_FakeBleak], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cancellation during the read propagates and does not leave the link open."""
+
+    async def read_gatt_char(self: _FakeClient, uuid: str) -> bytearray:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(_FakeClient, "read_gatt_char", read_gatt_char, raising=False)
+    seen: list[bytes | None] = []
+    conn = _reading_connection(seen.append)
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(conn.connect())
+    assert seen == []
+    assert fake_bleak.clients[0].connected is False

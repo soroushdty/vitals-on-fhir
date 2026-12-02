@@ -9,6 +9,11 @@ scanning, connecting, subscribing (``bleak`` handles the characteristic's
 indications transparently), and reconnecting are implemented once there — and
 delegates payload decoding to ``TemperatureMeasurementParser``.
 
+On each connection, before subscribing, the adapter reads the static
+Temperature Type characteristic (``0x2A1D``) if the thermometer has one, and
+gives the site it names to the parser for measurements without a Temperature
+Type field (HTS 1.0 §3.2; #26).
+
 ``bleak`` is imported lazily inside :class:`BleConnection`; it is never imported
 at the module level here.
 
@@ -23,17 +28,22 @@ from typing import TYPE_CHECKING, ClassVar
 
 from vitals_on_fhir.adapters.base import ConnectionState, DeviceAdapter, StateCallback
 from vitals_on_fhir.adapters.ble import BleConnection, GattCharacteristicParser
-from vitals_on_fhir.vitals.base import DeviceInfo, VitalSign
+from vitals_on_fhir.vitals.base import BodySite, DeviceInfo, VitalSign
 from vitals_on_fhir.vitals.builtin.body_temperature import BodyTemperature
 
 if TYPE_CHECKING:
     from datetime import datetime, tzinfo
+
+    from vitals_on_fhir.adapters.temp_parser import TemperatureMeasurementParser
 
 #: GATT UUID of the Health Thermometer Service (0x1809), used to filter advertisements.
 HEALTH_THERMOMETER_SERVICE_UUID = "00001809-0000-1000-8000-00805f9b34fb"
 
 #: GATT UUID of the Temperature Measurement characteristic (0x2A1C).
 TEMPERATURE_MEASUREMENT_UUID = "00002a1c-0000-1000-8000-00805f9b34fb"
+
+#: GATT UUID of the static Temperature Type characteristic (0x2A1D).
+TEMPERATURE_TYPE_UUID = "00002a1d-0000-1000-8000-00805f9b34fb"
 
 
 class HealthThermometerBleAdapter(DeviceAdapter):
@@ -43,7 +53,8 @@ class HealthThermometerBleAdapter(DeviceAdapter):
     Health Thermometer Service and delegates the connection lifecycle to it.
     Yields ``BodyTemperature`` readings decoded by
     ``TemperatureMeasurementParser`` from the Temperature Measurement
-    characteristic.
+    characteristic, with the site from the Temperature Type characteristic when
+    a measurement does not carry one.
     """
 
     supported_vitals: ClassVar[tuple[type[VitalSign], ...]] = (BodyTemperature,)
@@ -73,6 +84,8 @@ class HealthThermometerBleAdapter(DeviceAdapter):
         """
         self._now = now
         self._tz = tz
+        self._static_body_site: BodySite | None = None
+        self._parser: TemperatureMeasurementParser | None = None
         self._connection = BleConnection(
             service_uuid=HEALTH_THERMOMETER_SERVICE_UUID,
             characteristic_uuid=TEMPERATURE_MEASUREMENT_UUID,
@@ -80,6 +93,7 @@ class HealthThermometerBleAdapter(DeviceAdapter):
             parser_factory=self._build_parser,
             device_name=device_name,
             on_state_change=on_state_change,
+            read_on_connect={TEMPERATURE_TYPE_UUID: self._on_temperature_type},
         )
 
     def matches(self, advertisement: object) -> bool:
@@ -120,6 +134,18 @@ class HealthThermometerBleAdapter(DeviceAdapter):
         """Yield ``BodyTemperature`` readings parsed from BLE notifications."""
         return self._connection.vitals()
 
+    def _on_temperature_type(self, value: bytes | None) -> None:
+        """Keep the site from a Temperature Type characteristic read on connecting.
+
+        ``None`` (no such characteristic, or the read failed) clears the site,
+        so a value read on an earlier connection is not carried over.
+        """
+        from vitals_on_fhir.adapters.temp_parser import decode_temperature_type
+
+        self._static_body_site = None if value is None else decode_temperature_type(value)
+        if self._parser is not None:
+            self._parser.static_body_site = self._static_body_site
+
     def _build_parser(self) -> GattCharacteristicParser:
         """Construct the Temperature Measurement parser for the composed lifecycle.
 
@@ -129,8 +155,10 @@ class HealthThermometerBleAdapter(DeviceAdapter):
         """
         from vitals_on_fhir.adapters.temp_parser import TemperatureMeasurementParser
 
-        return TemperatureMeasurementParser(
+        self._parser = TemperatureMeasurementParser(
             device_id=self.device_info.identifiers["profile"],
             now=self._now,
             tz=self._tz,
+            static_body_site=self._static_body_site,
         )
+        return self._parser

@@ -97,14 +97,28 @@ profile) then reported no errors for an Observation with each code.
 
 An absent Temperature Type field also gives no `bodySite`.
 
-**The static Temperature Type characteristic (not read yet).** HTS 1.0 §3.2: "There
+**The static Temperature Type characteristic (`0x2A1D`).** HTS 1.0 §3.2: "There
 are two exclusive methods to enable a Thermometer to provide temperature type
 information to a Collector. Either one method or the other is used, but not
-both." A thermometer whose site cannot change exposes the separate Temperature
-Type characteristic (`0x2A1D`) and leaves the field out of each measurement
-(§3.1.1.4). The adapter does not read that characteristic yet, so readings from
-such thermometers carry no `bodySite`. Reading it once after connecting would
-need a `BleConnection` change, which is left for a follow-up.
+both. The Temperature Type characteristic is intended to be supported when the
+value is static while in a connection." Such a thermometer leaves the field out
+of each measurement (§3.1.1.4: bit 2 of the Flags field is 0). Its value has the
+same format as the field (GSS 2026-09-09, §3.242, Table 3.370), so the table
+above applies to it too (#26):
+
+- On every connection, after connecting and before subscribing to Temperature
+  Measurement, `HealthThermometerBleAdapter` reads `0x2A1D` once through
+  `BleConnection`'s `read_on_connect`. Reading before subscribing means the site
+  is known before any measurement of that connection is decoded.
+- `decode_temperature_type` decodes the value. The parser uses the site for each
+  measurement that has no Temperature Type field (`static_body_site`).
+- A Temperature Type field in a measurement decides on its own, even when it
+  names no specific site, since it describes that measurement. HTS forbids a
+  thermometer from using both methods, so this only matters for a
+  non-conforming device.
+- No such characteristic, a failed read, a value that is not one byte,
+  "Body (general)" or a reserved value: no `bodySite`, and the connection goes
+  ahead. A value from an earlier connection is not kept.
 
 ## Fahrenheit → Celsius normalization
 
