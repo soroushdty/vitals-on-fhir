@@ -64,6 +64,11 @@ or unusable FLOAT temperature value, or carrying an invalid calendar date-time
 when the timestamp flag is set, are rejected (`parse` returns `None`) so the
 adapter drops them without yielding a reading.
 
+A timestamp whose year, month or day is `0` means the device's clock is not
+set (GSS Date Time: "not known"). That reading is dropped too, but logged at
+INFO with the reason and no value, so the user can set the clock; it is not
+given the arrival time, which would be wrong for a stored reading (ADR-0007).
+
 ## Measurement site (Temperature Type)
 
 Readings taken at different sites are not directly comparable, so the site is
@@ -130,10 +135,8 @@ device's reporting unit.
 
 ## Timezone assumption
 
-The org.bluetooth date-time field carries no timezone. As with blood pressure, a
-decoded device timestamp is interpreted as the **host's local time** and returned
-timezone-aware with the host's local offset. This is a documented limitation and
-follows the same convention as the blood-pressure parser; see
+As with blood pressure, the date-time field carries no timezone and is read in
+the zone of the `timezone` setting (default: the host's local zone); see
 `docs/protocol-blood-pressure-measurement.md` for the full rationale and the
 shared `decode_timestamp` helper.
 

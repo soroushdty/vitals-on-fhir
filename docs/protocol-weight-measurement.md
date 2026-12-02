@@ -63,6 +63,11 @@ Payloads too short for the fields their flags byte declares, or carrying an
 invalid calendar date-time when the timestamp flag is set, are rejected (`parse`
 returns `None`) so the adapter drops them without yielding a reading.
 
+A timestamp whose year, month or day is `0` means the device's clock is not
+set (GSS Date Time: "not known"). That reading is dropped too, but logged at
+INFO with the reason and no value, so the user can set the clock; it is not
+given the arrival time, which would be wrong for a stored reading (ADR-0007).
+
 ## The special value `0xFFFF` — "Measurement Unsuccessful"
 
 The Weight Scale Service v1.0.1, §3.2.1.2 (Weight Field), says a sensor can send
@@ -104,11 +109,9 @@ are paraphrased and linked inline above.)*
 
 ## Timezone assumption
 
-The org.bluetooth date-time field carries no timezone. As with blood pressure and
-temperature, a decoded device timestamp is interpreted as the **host's local
-time** and returned timezone-aware with the host's local offset. This is a
-documented limitation and follows the same convention as the blood-pressure
-parser; see `docs/protocol-blood-pressure-measurement.md` for the full rationale
+As with blood pressure and temperature, the date-time field carries no timezone
+and is read in the zone of the `timezone` setting (default: the host's local
+zone); see `docs/protocol-blood-pressure-measurement.md` for the full rationale
 and the shared `decode_timestamp` helper.
 
 ## Privacy note — the optional user-ID field

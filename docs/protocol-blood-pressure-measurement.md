@@ -62,6 +62,11 @@ or unusable SFLOAT for the systolic or diastolic value, or carrying an invalid
 calendar date-time when the timestamp flag is set, are rejected (`parse` returns
 `None`) so the adapter drops them without yielding a reading.
 
+A timestamp whose year, month or day is `0` means the device's clock is not
+set (GSS Date Time: "not known"). That reading is dropped too, but logged at
+INFO with the reason and no value, so the user can set the clock; it is not
+given the arrival time, which would be wrong for a stored reading (ADR-0007).
+
 ## Measurement Status bits
 
 Source: GATT Specification Supplement, version date 2026-09-09, §3.34.3,
@@ -80,13 +85,12 @@ An absent Measurement Status field means no issues, as before.
 
 ## Timezone assumption
 
-The org.bluetooth date-time field carries no timezone. For the project's local,
-single-user home-monitoring model, a decoded device timestamp is interpreted as
-the **host's local time** and returned timezone-aware with the host's local
-offset. This is a documented limitation: a reading actually taken in a different
-timezone than the host would be mislabeled. See
-`.kiro/specs/home-health-devices/design.md` and `docs/brief-config-file.md`
-(a future optional `timezone` config key with `local` default).
+The org.bluetooth date-time field carries no timezone. A decoded device
+timestamp is read as a wall-clock time in the zone named by the `timezone`
+setting (an IANA name such as `America/Phoenix`), or in the **host's local
+zone** with the default `local`, and is returned timezone-aware. A reading taken
+in a zone other than the configured one is mislabelled. `VitalSign` rejects a
+naive `effective` (ADR-0007).
 
 ## Trademark notice
 

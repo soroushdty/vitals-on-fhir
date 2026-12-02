@@ -5,6 +5,22 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Store-and-forward: unknown device clocks and naive times
+
+A device whose clock was never set sends readings with an unknown date. They
+were dropped with only a DEBUG log, so the user could not tell why readings were
+missing. `VitalSign` also accepted a naive `effective`, which FR-HH-6 forbids
+(#53, ADR-0007).
+
+- Changed: a blood-pressure, temperature or weight reading whose year, month or
+  day is `0` is still dropped, now with an INFO message saying the device's clock
+  is not set (no value is logged)
+- Added: `datetime_field.timestamp_is_unknown` and `UNKNOWN_CLOCK_MESSAGE`
+- Changed: `VitalSign` raises `ValueError` for a naive `effective`
+- Added: ADR-0007, which also records that re-sends of untimestamped readings
+  are kept (a documented limitation); the protocol docs describe the `timezone`
+  setting instead of calling it future work
+
 ## [2026-12-02] — Bluetooth warning covers every supported device
 
 The start screen, README and security steering warned only about the Heart Rate

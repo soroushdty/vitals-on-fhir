@@ -124,6 +124,19 @@ class VitalSign(abc.ABC):
     stays the first coding.
     """
 
+    def __post_init__(self) -> None:
+        """Reject a naive ``effective``: its instant would depend on where it is read (FR-HH-6).
+
+        Raises:
+            ValueError: If ``effective`` has no UTC offset. The message names
+                the vital sign only, never the time or a value.
+        """
+        if self.effective.utcoffset() is None:
+            raise ValueError(
+                f"{type(self).__name__}.effective must be timezone-aware; a naive "
+                "datetime would be read as the host's local time"
+            )
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # Only enforce the ClassVar contract on classes that actually assign a value
