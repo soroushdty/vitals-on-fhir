@@ -16,7 +16,7 @@ would have refused.
   tags and compares the tag without its `v` to `pyproject.toml`'s version
 - Changed: when a Release already exists for the tag (made on the Releases
   page), the workflow adds the `docker pull` notes to it instead of failing
-- Changed: version `1.1.1` in `pyproject.toml` and `uv.lock`
+- Changed: version `1.1.2` in `pyproject.toml` and `uv.lock`
 - Changed: `docs/docker.md` and steering `tech.md` describe both tag forms
 - Changed: the Release job adds the Linux packages (`.deb`, `.rpm`, AppImage,
   tarball) to a Release made by hand instead of failing

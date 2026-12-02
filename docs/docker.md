@@ -80,7 +80,7 @@ docker run --rm --network host vitals-on-fhir
 
 ## Versions
 
-A release tag `vX.Y.Z` (or `X.Y.Z`) publishes the image as `X.Y.Z`, `X.Y` and `latest`. Use a version tag (`ghcr.io/soroushdty/vitals-on-fhir:1.1.1`) to keep a setup stable across releases.
+A release tag `vX.Y.Z` (or `X.Y.Z`) publishes the image as `X.Y.Z`, `X.Y` and `latest`. Use a version tag (`ghcr.io/soroushdty/vitals-on-fhir:1.1.2`) to keep a setup stable across releases.
 
 ## Source code
 
