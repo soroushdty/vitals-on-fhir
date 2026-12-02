@@ -28,7 +28,7 @@ Five vital signs, each from a standard Bluetooth health service, each mapped to 
 | Body weight | Weight Scale `0x181D` | `weight` / `mock-weight` | `29463-7` | `kg` | [Body Weight](https://hl7.org/fhir/us/core/STU9/StructureDefinition-us-core-body-weight.html) |
 
 - **Hardware:** heart rate is tested on a Xiaomi Smart Band 10. The cuff, oximeter, thermometer and scale adapters follow the Bluetooth specifications and are tested without hardware; they have not yet been tried with a specific device. See [device compatibility](docs/device-compatibility.md).
-- **Conformance:** an Observation from each simulated adapter was last checked by hand with the HL7 FHIR validator 6.10.4 against US Core 9.0.0, with no errors ([#17](https://github.com/soroushdty/vitals-on-fhir/issues/17), [ADR-0006](docs/adr-0006-temperature-measurement-site.md)). Running that check in CI is [#42](https://github.com/soroushdty/vitals-on-fhir/issues/42).
+- **Conformance:** on every pull request, CI validates an Observation from each simulated adapter (blood pressure as a panel, and a temperature with `bodySite`), the Patient and each Device with the HL7 FHIR validator 6.10.4 against US Core 9.0.0, and fails on any error. See the [result, pinned versions and example resources](docs/conformance.md).
 - **Device-reported details are kept or acted on:** measurement time, the thermometer's body site, readings the device flags as unreliable (rejected), and which user of a shared cuff or scale took the reading (only the configured user's readings are kept). See the [decision records](docs/README.md#architecture-decision-records).
 - **Adding a vital sign** means a class that declares its codes, unit and profile, plus an adapter; the existing mappers build its Observations. See [architecture](docs/architecture.md); [#43](https://github.com/soroushdty/vitals-on-fhir/issues/43) measures what each addition took.
 
@@ -133,7 +133,7 @@ uv run ruff format .           # format
 uv run mypy src                # type check
 ```
 
-- **CI** (GitHub Actions) runs lint, a formatting check (`ruff format --check`), type checks, and the fast test suite on every pull request.
+- **CI** (GitHub Actions) runs lint, a formatting check (`ruff format --check`), type checks, and the fast test suite on every pull request, and in a separate job validates the [example resources](docs/conformance.md) against US Core with the HL7 FHIR validator.
 - **Architecture is enforced by tests**, not just documentation (for example, adapters may not import FHIR code).
 - **`CHANGELOG.md`** records significant changes: implemented specs, public API changes, config changes, and steering updates.
 
@@ -143,6 +143,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works, the
 
 - [docs/architecture.md](docs/architecture.md) — how it works, extension points, and project structure
 - [docs/fhir-api.md](docs/fhir-api.md) — read-only FHIR API reference and example Observation
+- [docs/conformance.md](docs/conformance.md) — US Core conformance check in CI, pinned validator versions, and example resources
 - [docs/device-compatibility.md](docs/device-compatibility.md) — supported devices and standard-channel limitations
 - [docs/roadmap.md](docs/roadmap.md) — planned vital signs, adapters, and integrations
 - [docs/standards-and-related-work.md](docs/standards-and-related-work.md) — standards used and related projects

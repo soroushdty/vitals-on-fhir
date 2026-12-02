@@ -1,0 +1,26 @@
+{
+  "resourceType": "Device",
+  "id": "mock-weight",
+  "meta": {
+    "security": [
+      {
+        "system": "http://terminology.hl7.org/CodeSystem/v3-ActReason",
+        "code": "HTEST",
+        "display": "test health data"
+      }
+    ]
+  },
+  "identifier": [
+    {
+      "system": "https://github.com/soroushdty/vitals-on-fhir/identifier/mock",
+      "value": "weight-1"
+    }
+  ],
+  "manufacturer": "vitals-on-fhir",
+  "deviceName": [
+    {
+      "name": "Mock Weight",
+      "type": "model-name"
+    }
+  ]
+}

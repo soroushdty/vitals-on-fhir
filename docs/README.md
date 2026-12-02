@@ -14,6 +14,7 @@ Protocol knowledge must be cited here, not only in code comments.
 
 - [architecture.md](architecture.md) — how the pipeline works, the extension points (ABCs and shipped defaults), and the project structure.
 - [fhir-api.md](fhir-api.md) — the read-only FHIR REST API endpoints and an example US Core heart-rate Observation.
+- [conformance.md](conformance.md) — how CI validates the generated resources against US Core with the HL7 FHIR validator, the pinned versions, and the [example resources](examples/) it validates.
 - [device-compatibility.md](device-compatibility.md) — supported devices and the known limitations of the standard Bluetooth channel.
 - [roadmap.md](roadmap.md) — what has shipped, and the planned adapters and integrations.
 - [standards-and-related-work.md](standards-and-related-work.md) — the standards this project builds on and related projects.

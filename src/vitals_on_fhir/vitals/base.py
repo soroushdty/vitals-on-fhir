@@ -352,7 +352,8 @@ class DeviceInfo:
     identifiers: dict[str, str]
     """Arbitrary key-value identifiers, e.g. ``{"bluetooth_address": "AA:BB:..."}``.
 
-    Values must be strings; keys are identifier system names.
+    Values must be strings. Keys name the identifier system: the FHIR layer turns
+    a bare name into an absolute URI, and uses a key that is already one as is.
     """
 
     simulated: bool = False
