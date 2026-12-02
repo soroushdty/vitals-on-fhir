@@ -48,7 +48,7 @@ Sources (Bluetooth SIG):
 
 ## Troubleshooting: the device is not found
 
-While no device is connected, the service keeps looking and says why each attempt failed, in the terminal and under **Connection status** on the dashboard. The messages and what to do:
+While no device is connected, the service keeps looking and says why each attempt failed, in the terminal and under the status line at the top of the dashboard. The messages and what to do:
 
 | Message | What to check |
 |---|---|

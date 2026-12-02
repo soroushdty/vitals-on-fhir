@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Structure of the static dashboard page (no browser, no server).
 
-The page has two screens. The start screen carries the safety and scope notes
-and the access token; nothing connects until "I understand". The app screen has
-a Home button, the readings on the left with the device details under the latest
-reading, and the FHIR resource viewer on the right. Readings are presented by
-their LOINC code, for each of the five vital signs (#51).
+The page has two screens under one top bar. The start screen carries the safety
+and scope notes and the access token; nothing connects until "I understand". The
+app screen has the device details and the simulator in a sidebar, and the
+connection status, the latest reading and the FHIR resource viewer in the main
+column; Home in the top bar leads back. Readings are presented by their LOINC
+code, for each of the five vital signs (#51). The page loads nothing from a third
+party: its font is served with it.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from vitals_on_fhir.fhir.builders import BLUETOOTH_ADDRESS_SYSTEM, LOCAL_IDENTIFIER_SYSTEM
 from vitals_on_fhir.validation import (
     ComponentRangeValidator,
     DeviceStatusValidator,
@@ -96,11 +99,14 @@ def test_start_screen_has_the_notes_and_the_token() -> None:
 
 
 def test_app_screen_has_no_token_field_and_a_home_button() -> None:
-    """The token is asked for only on the start screen; Home leads back to it."""
+    """The token is asked for only on the start screen; Home (app screen only) leads back."""
     outline = _outline()
+    show_view = _function_body(_script(), "showView")
 
     assert "app-view" not in outline.ancestors["token-input"]
-    assert "app-view" in outline.ancestors["home-button"]
+    assert "home-view" not in outline.ancestors["home-button"]
+    assert "hidden" in outline.attributes["home-button"]
+    assert 'els.homeButton.hidden = view !== "app";' in show_view
     assert "home" in _text_inside(outline, "home-button")
     assert "home-view" not in outline.ancestors["reading-card"]
 
@@ -130,30 +136,42 @@ def test_home_forgets_the_token_and_disconnects() -> None:
     assert "token" not in theme.lower()
 
 
-def test_fhir_viewer_sits_beside_the_readings() -> None:
-    """The viewer is in the right-hand column; the reading and chart are in the left."""
+def test_main_column_has_the_status_the_reading_and_the_fhir_viewer() -> None:
+    """Status, reading, chart and FHIR viewer are in the main column; controls in the sidebar."""
     outline = _outline()
 
-    for element_id in ("fhir-card", "fhir-json", "fhir-pause", "fhir-trail", "fhir-recent"):
-        assert "app-side" in outline.ancestors[element_id], element_id
-    for element_id in ("reading-card", "vital-chart"):
+    for element_id in ("status-card", "reading-card", "vital-chart", "fhir-card", "fhir-json"):
         assert "app-main" in outline.ancestors[element_id], element_id
+    for element_id in ("fhir-pause", "fhir-trail", "fhir-recent"):
+        assert "fhir-card" in outline.ancestors[element_id], element_id
+    for element_id in ("device-section", "sim-card"):
+        assert "app-side" in outline.ancestors[element_id], element_id
     script = _script()
     for element_id in ("fhir-json", "fhir-pause", "fhir-trail", "fhir-recent"):
         assert f'"{element_id}"' in script, element_id
     css = (_STATIC / "style.css").read_text(encoding="utf-8")
-    assert "grid-template-columns: minmax(0, 5fr) minmax(0, 6fr)" in css
+    assert "grid-template-columns: 300px minmax(0, 1fr)" in css
 
 
-def test_device_details_sit_in_the_latest_reading_card() -> None:
-    """Device details are rendered under the latest reading, from the FHIR Device resource."""
+def test_device_details_sit_in_the_sidebar() -> None:
+    """Device details come from the FHIR Device: in the sidebar, and named in the top bar."""
     outline = _outline()
     script = _script()
 
-    assert "reading-card" in outline.ancestors["reading-value"]
-    assert "reading-card" in outline.ancestors["device-props"]
+    assert "device-section" in outline.ancestors["device-props"]
+    assert "app-side" in outline.ancestors["device-props"]
+    assert "app-view" not in outline.ancestors["device-chip"]
     assert '"device-props"' in script
+    assert '"device-chip"' in script
     assert '"/fhir/"' in script
+
+
+def test_device_identifiers_are_labelled_from_the_server_systems() -> None:
+    """The page knows the server's identifier systems, so it never shows a URL as a label."""
+    script = _script()
+
+    assert f'var BLUETOOTH_ADDRESS_SYSTEM = "{BLUETOOTH_ADDRESS_SYSTEM}";' in script
+    assert f'var LOCAL_IDENTIFIER_SYSTEM = "{LOCAL_IDENTIFIER_SYSTEM}";' in script
 
 
 def test_chart_is_a_scrolling_strip_with_10_second_ticks() -> None:
@@ -191,7 +209,7 @@ def test_logo_variants_are_transparent_and_follow_the_theme() -> None:
 
     for name in ("logo-light.webp", "logo-dark.webp"):
         assert _is_webp_with_alpha(_STATIC / name), name
-    assert html.count('src="logo-light.webp"') == 2
+    assert html.count('src="logo-light.webp"') == 2  # the top bar's mark and the start screen's
     assert html.count('src="logo-dark.webp"') == 2
     assert html.count("for-light") == html.count("for-dark") == 2
     assert 'rel="icon" href="logo-light.webp"' in html
@@ -210,9 +228,10 @@ def test_toolbar_with_theme_switch_and_repo_link_is_on_both_screens() -> None:
     """The theme switch and the GitHub link sit outside both screens, so each shows them."""
     html = (_STATIC / "index.html").read_text(encoding="utf-8")
     toolbar = html[html.index('<nav class="toolbar"') : html.index("</nav>")]
+    theme = (_STATIC / "theme.js").read_text(encoding="utf-8")
 
-    assert 'data-theme-choice="light"' in toolbar
-    assert 'data-theme-choice="dark"' in toolbar
+    assert "data-theme-toggle" in toolbar
+    assert 'querySelectorAll("[data-theme-toggle]")' in theme
     assert 'href="https://github.com/soroushdty/vitals-on-fhir"' in toolbar
     assert 'target="_blank"' in toolbar
     assert 'rel="noopener noreferrer"' in toolbar
@@ -251,21 +270,22 @@ def test_dark_theme_defines_every_colour_token() -> None:
 
 
 def test_connection_reason_is_shown_under_the_status() -> None:
-    """The reason the server gives for not being connected appears in the reading card."""
+    """The reason the server gives for not being connected appears under the status line."""
     outline = _outline()
     script = _script()
 
-    assert "reading-card" in outline.ancestors["connection-reason"]
+    assert "status-card" in outline.ancestors["connection-reason"]
     assert "handleConnectionState(envelope.state, envelope.reason)" in script
     assert '"connection-reason"' in script
 
 
 def test_reading_counts_are_shown_under_the_status() -> None:
-    """The ``reading_counts`` message fills a line in the reading card, as text (#80)."""
+    """The ``reading_counts`` message fills the status line and the list it opens, as text (#80)."""
     outline = _outline()
     script = _script()
 
-    assert "reading-card" in outline.ancestors["reading-counts"]
+    assert "status-card" in outline.ancestors["reading-counts"]
+    assert outline.attributes["status-toggle"].get("aria-controls") == "reading-counts"
     assert 'envelope.type === "reading_counts"' in script
     assert "handleReadingCounts(envelope.counts)" in script
     handler = script[script.index("function handleReadingCounts") :]
@@ -375,3 +395,49 @@ def test_start_screen_warns_about_every_supported_bluetooth_device() -> None:
         assert device in home_text, device
     assert "encrypt" in home_text
     assert "unauthenticated pairing" in home_text
+
+
+def test_only_streaming_vitals_show_lowest_average_highest() -> None:
+    """The stats tiles are hidden with the chart for vitals measured one at a time."""
+    outline = _outline()
+    show_chart = _function_body(_script(), "showChartFor")
+
+    assert "reading-card" in outline.ancestors["chart-stats"]
+    assert "hidden" in outline.attributes["chart-stats"]
+    assert "els.chartStats.hidden = !spec.continuous;" in show_chart
+
+
+@pytest.mark.parametrize("vital_class", _ALL_VITALS, ids=lambda cls: cls.__name__)
+def test_every_vital_sign_has_its_own_colour(vital_class: type) -> None:
+    """Each built-in vital sign names a tone, and the stylesheet gives that tone a colour."""
+    entry = _vitals_table()[vital_class.loinc_code]
+    css = (_STATIC / "style.css").read_text(encoding="utf-8")
+
+    tone = re.search(r'tone: "([a-z0-9]+)"', entry)
+    assert tone is not None, vital_class.loinc_code
+    assert f'[data-tone="{tone.group(1)}"] {{' in css
+
+
+# --- The font ships with the page ------------------------------------------------
+
+
+def test_font_is_served_with_the_page_and_nothing_is_fetched_from_elsewhere() -> None:
+    """Public Sans comes from fonts/ with its licence; the page links no third-party file."""
+    html = (_STATIC / "index.html").read_text(encoding="utf-8")
+    css = (_STATIC / "style.css").read_text(encoding="utf-8")
+    notice = (_STATIC.parents[3] / "NOTICE").read_text(encoding="utf-8")
+
+    font_urls = re.findall(r'url\("(fonts/[^"]+)"\)', css)
+    assert font_urls
+    for url in font_urls:
+        data = (_STATIC / url).read_bytes()
+        assert data[:4] == b"wOF2", url  # a WOFF2 file
+        assert url.split("/")[1] in notice, url
+    assert "SIL OPEN FONT LICENSE" in (_STATIC / "fonts" / "OFL.txt").read_text(encoding="utf-8")
+    assert 'font: 15px/1.5 "Public Sans"' in css
+    assert "url(http" not in css
+    assert "fonts.googleapis" not in html + css
+    for attribute in re.findall(r'(?:src|href)="([^"]+)"', html):
+        assert not attribute.startswith(("http:", "https:", "//")) or attribute == (
+            "https://github.com/soroushdty/vitals-on-fhir"
+        ), attribute

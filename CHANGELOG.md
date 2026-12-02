@@ -52,6 +52,29 @@ supported: Docker Desktop cannot reach the computer's Bluetooth.
 - Changed: steering `tech.md` (CI expectations, container image rules) and
   `structure.md` (the new files)
 
+## [2026-12-02] — Dashboard redesign, with a bundled font
+
+The dashboard took its layout cues from GaitScope: a top bar, a sidebar for the
+device and the controls, a status line that opens into the reasons readings were
+rejected, and a colour per vital sign. Its font now ships with it, so the page
+makes no request to another site.
+
+- Added: Public Sans (OFL-1.1) under `dashboard/static/fonts/`, with its
+  licence in `fonts/OFL.txt`; recorded in NOTICE
+- Changed: `index.html` has one top bar for both screens (device chip, Home,
+  one Dark/Light switch, GitHub), a sidebar (`#device-section`, `#sim-card`)
+  and a main column (`#status-card`, `#reading-card`, `#fhir-card`)
+- Changed: connection status, the "not connected yet" reason, the silence note
+  and the reading counts sit together in `#status-card`; the counts are one
+  line per reason (`#reading-counts`), opened from the status line
+- Changed: `theme.js` drives one switch (`[data-theme-toggle]`) that names the
+  theme it changes to, in place of the two `[data-theme-choice]` buttons
+- Changed: each `VITALS` entry in `app.js` has a `tone`, which colours its
+  value and chart line; the chart draws a dashed average line
+- Changed: the JSON viewer follows the light or dark theme
+- Fixed: device identifiers were labelled with their full system URL; the page
+  now names the server's systems (Bluetooth address, simulator ID)
+
 ## [2026-12-02] — Reading counts: kept, rejected per validator, failed
 
 Rejected readings were only logged, so there was no way to see how noisy a

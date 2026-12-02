@@ -94,4 +94,4 @@ An invalid `date` returns 400 with an `OperationOutcome` (`invalid`), and so do 
 - `failed`: readings that passed every check but could not be built into an Observation (an error, logged).
 - `since`: when counting started, in UTC.
 
-Every reading the adapter passed on is in exactly one of these; a payload too malformed to read as a reading is dropped by the adapter before it is counted. Only counts are kept, never a value or the text of a rejection. The dashboard shows the same counts under the connection status.
+Every reading the adapter passed on is in exactly one of these; a payload too malformed to read as a reading is dropped by the adapter before it is counted. Only counts are kept, never a value or the text of a rejection. The dashboard shows the same counts on its status line, and the reasons when it is opened.

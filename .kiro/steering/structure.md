@@ -52,7 +52,7 @@ vitals-on-fhir/
 │       ├── dashboard/           # Static assets + DashboardBroadcaster
 │       │   ├── __init__.py
 │       │   ├── broadcaster.py   # DashboardBroadcaster (ObservationSink + WS push)
-│       │   └── static/          # HTML, CSS, JS — no build step
+│       │   └── static/          # HTML, CSS, JS, bundled font (fonts/, OFL) — no build step
 │       ├── config.py            # pydantic-settings Settings class
 │       └── cli.py               # Composition root — the only module that imports concrete classes
 ├── tests/                       # Mirrors src/vitals_on_fhir/; plus cross-cutting tests
