@@ -76,6 +76,14 @@ curl -H "Authorization: Bearer $VOF_API_TOKEN" \
 
 An invalid `date` returns 400 with an `OperationOutcome` (`invalid`), and so do the prefixes `ne`, `sa`, `eb` and `ap` (`not-supported`). Other search parameters are ignored. In a URL, write the `+` of a UTC offset as `%2B` (an unencoded `+` is also accepted).
 
+## Settings
+
+`GET /settings` and `PUT /settings` (plain JSON, not FHIR) serve the dashboard's Settings page ([ADR-0008](adr-0008-change-settings-from-the-dashboard.md)). Both need the token, like the FHIR API (in demo mode, no token). The FHIR API itself stays read-only.
+
+- `GET /settings` lists every setting the page shows, each as `{"value", "source", "set_by", "editable"}`: `source` is `default`, `config`, `env` or `cli`, and `set_by` names the variable or argument for the last two. It also gives the path of `config.yaml`, whether the service can write it, and `token: {"set", "set_by"}`. The token itself is never returned.
+- `PUT /settings` with `{"changes": {"hr_max": 220, "timezone": "America/Phoenix"}}` checks the changes, writes only those lines into `config.yaml` (keeping the rest of the file, comments included) and applies them without a restart. It answers with the new `GET /settings`. A device change (`adapter`, `device_name`, `device_user_id`, `mock_interval`, `timezone`) stops the current adapter and connects the new one; Observations already stored are kept, and their Device can still be read. Range changes apply to the next reading, and `search_timezone` to the next search.
+- Refusals: `400` with `{"errors": {"<field>": "<why>"}}` names each refused field: an invalid value, a range whose lowest is not below its highest, a setting the environment or command line sets, the token, storage, network or demo mode, or a real device without a token. `409` with `{"message"}` means `config.yaml` cannot be written; `403` means demo mode is listening beyond loopback, where nothing protects the page. Nothing is saved or applied unless every change is accepted.
+
 ## Reading counts
 
 `GET /reading-counts` (plain JSON, not FHIR) says how many readings the service kept, and how many it rejected and why, since startup or since a simulated scenario was last started (#80). It needs the token, like the FHIR API (in demo mode, no token):

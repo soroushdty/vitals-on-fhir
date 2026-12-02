@@ -5,6 +5,41 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Settings page in the dashboard
+
+Every setting lived in `config.yaml`, `.env` or the environment, and changing
+one meant editing a file and restarting. The dashboard now has a Settings
+screen that shows them all and changes the device, the plausible ranges and
+the time zones without a restart (ADR-0008).
+
+- Added: a **Settings** button in the top bar (once connected) and a Settings
+  screen (`settings.js`): every setting with where its value comes from
+  (default, `config.yaml`, environment, command line); fields the environment
+  or command line set are locked and name the variable; storage, network and
+  demo mode are shown read-only; the token only as set or not set
+- Added: `GET /settings` and `PUT /settings` (token-protected, not FHIR).
+  `PUT` checks every change with the startup rules plus lowest below highest,
+  writes only the changed lines into `config.yaml` (comments kept), and applies
+  them: a device change swaps the adapter while the server keeps serving, a
+  range change swaps the validator chain, `search_timezone` applies to the next
+  search. `400` names each refused field; `409` when `config.yaml` cannot be
+  written, where the page shows the changes as YAML to copy instead; `403` for
+  demo mode beyond loopback
+- Added: `settings_editor.py` (what the page may change, value sources, the
+  line-by-line `config.yaml` rewrite) and `docs/adr-0008-change-settings-from-the-dashboard.md`
+- Changed: `cli.py` keeps the adapter, orchestrator and acquisition task in a
+  `_Runtime` that can replace them; `Orchestrator.replace_validator_chain`;
+  `/mock/*` follow the current adapter (404 once it is not the heart-rate mock)
+- Fixed: after an adapter change, Observations already stored still resolve
+  their Device (`GET /fhir/Device/{id}` also serves replaced devices), and the
+  dashboard drops a slower answer for a Device that was replaced
+- Added: `types-PyYAML` (dev), for `mypy`
+- Docs: README "Using the dashboard", `docs/fhir-api.md` (Settings),
+  `docs/docker.md` (a read-only mount and the page), `config.yaml.example`,
+  `structure.md`, `security-privacy.md`
+- Tests: 61 new (`test_settings_editor.py`, `test_settings_runtime.py`,
+  `api/test_settings_routes.py`, Settings checks in `test_static_page.py`)
+
 ## [2026-12-02] — Container image for Linux
 
 Running the service needed Python, uv and a clone. A container image now runs

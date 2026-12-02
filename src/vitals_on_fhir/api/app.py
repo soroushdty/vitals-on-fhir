@@ -34,7 +34,7 @@ from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
-from vitals_on_fhir.api import mock_control, routes
+from vitals_on_fhir.api import mock_control, routes, settings_control
 from vitals_on_fhir.api.auth import Authenticator
 from vitals_on_fhir.store import ObservationStore
 
@@ -80,9 +80,13 @@ def create_app(
     patient: Patient,
     device: Device | Callable[[], Device],
     static_dir: str | Path | None = None,
-    scenario_control: mock_control.ScenarioControl | None = None,
-    search_timezone: tzinfo | None = UTC,
+    scenario_control: (
+        mock_control.ScenarioControl | Callable[[], mock_control.ScenarioControl | None] | None
+    ) = None,
+    search_timezone: tzinfo | None | Callable[[], tzinfo | None] = UTC,
     reading_counts: Callable[[], Mapping[str, object]] | None = None,
+    settings: settings_control.SettingsControl | None = None,
+    earlier_devices: Callable[[], Mapping[str, Device]] | None = None,
 ) -> FastAPI:
     """Construct and return the configured FastAPI application.
 
@@ -125,15 +129,22 @@ def create_app(
             appear without a restart.
         static_dir: Filesystem path to the dashboard static assets.  When
             ``None``, no static mount is added (useful for API-only tests).
-        scenario_control: Mock-adapter scenario switch.  When given, the
-            token-protected ``/mock/*`` endpoints are registered; otherwise
+        scenario_control: Mock-adapter scenario switch, or a callable returning
+            the current one (``None`` while the adapter has none).  When given,
+            the token-protected ``/mock/*`` endpoints are registered; otherwise
             they do not exist.
         search_timezone: The zone of a FHIR ``date`` search value without a
-            UTC offset; ``None`` for the host's local zone.
+            UTC offset; ``None`` for the host's local zone.  A callable is
+            called on every search, so the zone can change while running.
         reading_counts: Zero-argument callable returning the pipeline's reading
             counts (``ReadingCounts.snapshot``, passed as a plain callable so
             ``api`` never imports ``pipeline``). When given, the token-protected
             ``GET /reading-counts`` is registered.
+        settings: The running service's settings (ADR-0008).  When given, the
+            token-protected ``GET``/``PUT /settings`` are registered.
+        earlier_devices: Callable returning the Devices of adapters replaced
+            from the Settings page, by id, so the Observations already stored
+            that reference them still resolve.
 
     Returns:
         A fully configured :class:`fastapi.FastAPI` instance ready for uvicorn.
@@ -155,13 +166,20 @@ def create_app(
     app.dependency_overrides[routes.get_store] = lambda: store
     app.dependency_overrides[routes.get_authenticator] = lambda: authenticator
     app.dependency_overrides[routes.get_patient_resource] = lambda: patient
-    app.dependency_overrides[routes.get_search_timezone] = lambda: search_timezone
+    # A ZoneInfo is not callable, so ``callable`` tells a provider from a zone.
+    app.dependency_overrides[routes.get_search_timezone] = (
+        search_timezone if callable(search_timezone) else lambda: search_timezone
+    )
     app.dependency_overrides[routes.get_device_resource] = (
         device if callable(device) else lambda: device
     )
+    if earlier_devices is not None:
+        app.dependency_overrides[routes.get_earlier_devices] = earlier_devices
 
     if scenario_control is not None:
         app.include_router(mock_control.build_router(scenario_control))
+    if settings is not None:
+        app.include_router(settings_control.build_router(settings))
 
     if reading_counts is not None:
         _register_reading_counts(app, reading_counts)

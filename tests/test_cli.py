@@ -49,7 +49,9 @@ def _main_run_args(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> dict[str
     """
     captured: dict[str, object] = {}
 
-    async def fake_run(settings: Settings, adapter_spec: str, authenticator: Authenticator) -> None:
+    async def fake_run(
+        settings: Settings, adapter_spec: str, authenticator: Authenticator, **_: object
+    ) -> None:
         captured["adapter"] = adapter_spec
         captured["authenticator"] = authenticator
 

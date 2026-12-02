@@ -81,6 +81,14 @@ class Orchestrator:
         self._state_relay = state_relay
         self._counts = counts
 
+    def replace_validator_chain(self, validator_chain: ValidatorChain) -> None:
+        """Check every reading from now on with *validator_chain*.
+
+        Used when plausible ranges change on the Settings page (ADR-0008): the
+        device stays connected, and the next reading meets the new chain.
+        """
+        self._validator_chain = validator_chain
+
     async def run(self) -> None:
         """Start the pipeline and run until the adapter is exhausted or disconnected.
 

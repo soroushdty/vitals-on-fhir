@@ -33,6 +33,7 @@ Must NOT import from ``adapters``, ``validation``, ``pipeline``,
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -172,6 +173,15 @@ def get_device_resource() -> Device:
         RuntimeError: Always, unless overridden by the application factory.
     """
     raise RuntimeError("Device resource dependency is not configured")
+
+
+def get_earlier_devices() -> Mapping[str, Device]:
+    """Provide the Devices of adapters replaced while running, by id.
+
+    Overridden via ``app.dependency_overrides`` when the Settings page can
+    change the adapter (ADR-0008); by default there are none.
+    """
+    return {}
 
 
 # ----------------------------------------------------------------------------
@@ -556,15 +566,18 @@ async def get_patient(
 @router.get("/fhir/Device/{device_id}", dependencies=[_AuthDep])
 async def get_device(
     device: Annotated[Any, Depends(get_device_resource)],
+    earlier: Annotated[Mapping[str, Any], Depends(get_earlier_devices)],
     device_id: Annotated[str, Path()],
 ) -> Response:
     """Return the FHIR Device resource for the given ID.
 
-    Only the single startup-built Device exists in the MVP; any other id yields
+    The connected device's Device, or that of an adapter replaced from the
+    Settings page (so stored Observations still resolve); any other id yields
     404.
 
     Args:
-        device: The injected startup-built Device resource.
+        device: The injected Device resource of the connected device.
+        earlier: The Devices of adapters replaced while running, by id.
         device_id: The requested device identifier.
 
     Returns:
@@ -575,6 +588,8 @@ async def get_device(
             does not match the configured Device.
     """
     if str(device.id) != device_id:
+        if device_id in earlier:
+            return fhir_response(earlier[device_id])
         raise FhirHttpError(
             status_code=404,
             issue_code="not-found",
