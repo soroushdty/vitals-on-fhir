@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: Release
 
-# Pushing a tag vX.Y.Z publishes the container image to
+# Pushing a tag vX.Y.Z (or X.Y.Z) publishes the container image to
 # ghcr.io/soroushdty/vitals-on-fhir (linux/amd64 and linux/arm64) and creates
-# a GitHub Release. The tag must match the version in pyproject.toml.
+# a GitHub Release, or adds the image to the Release if one was already made
+# for the tag (for example from the Releases page). The tag must match the
+# version in pyproject.toml.
 #
 # Running the workflow by hand (Actions > Release > Run workflow) is a dry
 # run: it builds and tests both architectures and publishes nothing.
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*.*.*", "[0-9]*.*.*"]
   workflow_dispatch:
 
 permissions:
@@ -31,8 +33,8 @@ jobs:
         if: github.event_name == 'push'
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml version $version (expected v$version)"
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml version $version (expected v$version or $version)"
             exit 1
           fi
 
@@ -74,7 +76,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
 
-      - name: Create the GitHub Release
+      - name: Create the GitHub Release, or add the image to an existing one
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,5 +92,13 @@ jobs:
           See [Run with Docker](https://github.com/${{ github.repository }}/blob/$GITHUB_REF_NAME/docs/docker.md).
           Research and education only: not for real patient data.
           EOF
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
-            --notes-file notes.md --generate-notes --verify-tag
+          if gh release view "$GITHUB_REF_NAME" --json body --jq .body > existing.md 2>/dev/null; then
+            # Made by hand before the tag was pushed: keep its notes, add the image.
+            if ! grep -qF "docker pull $IMAGE:$version" existing.md; then
+              { cat existing.md; printf '\n\n'; cat notes.md; } > combined.md
+              gh release edit "$GITHUB_REF_NAME" --notes-file combined.md
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+              --notes-file notes.md --generate-notes --verify-tag
+          fi

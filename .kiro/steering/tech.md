@@ -134,4 +134,4 @@ Tests do not run the server; do not write tests that depend on a running process
 - `tini` is PID 1, so `docker stop` ends the service at once.
 - A real device needs only `/run/dbus` mounted and `apparmor=unconfined`; never `--privileged`.
 
-`.github/workflows/release.yml` publishes the image to `ghcr.io` for `linux/amd64` and `linux/arm64` when a tag `vX.Y.Z` matching `pyproject.toml`'s version is pushed, and creates a GitHub Release.
+`.github/workflows/release.yml` publishes the image to `ghcr.io` for `linux/amd64` and `linux/arm64` when a tag `vX.Y.Z` or `X.Y.Z` matching `pyproject.toml`'s version is pushed, and creates a GitHub Release (or adds the image to one already made for that tag).
