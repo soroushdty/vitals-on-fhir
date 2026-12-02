@@ -52,7 +52,7 @@ All requests require `Authorization: Bearer <token>`, except in demo mode (no `V
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/fhir/metadata` | `CapabilityStatement` |
+| `GET` | `/fhir/metadata` | `CapabilityStatement`. Its Observation entry lists the five US Core profiles the server emits as `supportedProfile`, and the `code` parameter names their LOINC codes |
 | `GET` | `/fhir/Observation` | Search by `code`, `date`, `_sort=-date`, `_count` (see [Search parameters](#search-parameters)) |
 | `GET` | `/fhir/Observation/{id}` | Read one Observation |
 | `GET` | `/fhir/Patient/{id}` | Read the configured local Patient |
