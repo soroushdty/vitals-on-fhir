@@ -5,9 +5,10 @@
  *
  * Loaded in <head> so a saved choice applies before the page is drawn (no
  * flash of the other theme). Without a saved choice the page follows the
- * system setting through the prefers-color-scheme rule in style.css, and the
- * switch shows whichever theme that gives. Choosing a theme stores only its
- * name ("light" or "dark") in localStorage; nothing else is stored.
+ * system setting through the prefers-color-scheme rule in style.css. The
+ * switch in the top bar names the theme it changes to ("Dark" while the page
+ * is light). Choosing a theme stores only its name ("light" or "dark") in
+ * localStorage; nothing else is stored.
  */
 
 (function () {
@@ -16,7 +17,7 @@
   var STORAGE_KEY = "vof-theme";
   var root = document.documentElement;
   var systemDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-  var buttons = [];
+  var toggles = [];
 
   function savedTheme() {
     try {
@@ -28,14 +29,20 @@
   }
 
   function currentTheme() {
-    return savedTheme() || (systemDark && systemDark.matches ? "dark" : "light");
+    return root.getAttribute("data-theme") || (systemDark && systemDark.matches ? "dark" : "light");
   }
 
+  // Label each switch with the theme it changes to; style.css shows its icon.
   function showCurrent() {
     var theme = currentTheme();
-    buttons.forEach(function (button) {
-      var on = button.getAttribute("data-theme-choice") === theme;
-      button.setAttribute("aria-pressed", on ? "true" : "false");
+    var next = theme === "dark" ? "light" : "dark";
+    toggles.forEach(function (toggle) {
+      toggle.setAttribute("data-current", theme);
+      toggle.setAttribute("aria-label", "Switch to the " + next + " theme");
+      var label = toggle.querySelector(".theme-label");
+      if (label) {
+        label.textContent = next === "dark" ? "Dark" : "Light";
+      }
     });
   }
 
@@ -56,10 +63,10 @@
   }
 
   function init() {
-    buttons = Array.prototype.slice.call(document.querySelectorAll("[data-theme-choice]"));
-    buttons.forEach(function (button) {
-      button.addEventListener("click", function () {
-        choose(button.getAttribute("data-theme-choice"));
+    toggles = Array.prototype.slice.call(document.querySelectorAll("[data-theme-toggle]"));
+    toggles.forEach(function (toggle) {
+      toggle.addEventListener("click", function () {
+        choose(currentTheme() === "dark" ? "light" : "dark");
       });
     });
     showCurrent();
