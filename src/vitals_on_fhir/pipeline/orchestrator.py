@@ -89,8 +89,12 @@ class Orchestrator:
         the Observation.
 
         Any exception raised while constructing the Observation (e.g. a pydantic
-        ``ValidationError``) is caught and logged at ``ERROR`` without the
-        measurement value, and the reading is skipped.
+        ``ValidationError``) is caught and the reading is skipped. These failures
+        are logged at ``ERROR`` with the vital type, or the sink, and the
+        exception's type only. The exception's text and traceback go to
+        ``DEBUG``, because they can carry the measurement value (a pydantic error
+        prints ``input_value=...``), which must not be logged above ``DEBUG``
+        (NFR-5).
         """
         await self._adapter.connect()
         if self._state_relay is not None:
@@ -116,18 +120,31 @@ class Orchestrator:
                 )
                 if self._adapter.device_info.simulated:
                     observation = mark_simulated(observation)
-            except Exception:
-                logger.exception(
-                    "Failed to build Observation for a reading from %s; skipping.",
+            except Exception as exc:
+                _log_failure(
+                    "Failed to build Observation for a reading from %s (%s); skipping.",
                     type(vital).__name__,
+                    exc,
                 )
                 continue
 
             for sink in self._sinks:
                 try:
                     await sink.publish(observation)
-                except Exception:
-                    logger.exception(
-                        "Sink %s failed to publish an Observation; continuing.",
+                except Exception as exc:
+                    _log_failure(
+                        "Sink %s failed to publish an Observation (%s); continuing.",
                         type(sink).__name__,
+                        exc,
                     )
+
+
+def _log_failure(message: str, culprit: str, exc: Exception) -> None:
+    """Log *exc* at ``ERROR`` by its type only, and its text and traceback at ``DEBUG``.
+
+    *message* takes two ``%s`` arguments: *culprit* (a class name) and the
+    exception's type name. Neither can carry a measurement value; the
+    exception's own text can, so it is kept out of the ``ERROR`` record.
+    """
+    logger.error(message, culprit, type(exc).__name__)
+    logger.debug("Details of the %s from %s:", type(exc).__name__, culprit, exc_info=exc)

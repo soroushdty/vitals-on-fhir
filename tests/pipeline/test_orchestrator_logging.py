@@ -3,7 +3,8 @@
 
 These tests protect FR-3b.6 / NFR-5: a reading's measurement value must never
 appear in any log record emitted at ``INFO`` level or above, whether the
-reading is accepted, rejected, or fails FHIR construction.
+reading is accepted, rejected, or fails FHIR construction. A record is checked
+as a handler would write it, traceback included (#52).
 
 The fast suite drives the orchestrator through :func:`asyncio.run` with bounded
 adapters (``pytest-asyncio`` is not installed). ``bleak`` is never imported.
@@ -20,10 +21,12 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
+from pydantic import BaseModel
 
 from vitals_on_fhir.adapters.base import ConnectionState, DeviceAdapter
 from vitals_on_fhir.adapters.builtin.mock import EmissionMode, MockAdapter
 from vitals_on_fhir.fhir import default_mapper_registry
+from vitals_on_fhir.fhir.base import MapperRegistry, VitalMapper
 from vitals_on_fhir.pipeline.base import ObservationSink
 from vitals_on_fhir.pipeline.orchestrator import Orchestrator
 from vitals_on_fhir.validation.base import ValidatorChain
@@ -122,14 +125,23 @@ def _fresh_chain() -> ValidatorChain:
     )
 
 
-def _run_orchestrator(adapter: DeviceAdapter) -> _RecordingSink:
-    """Run the orchestrator to completion against *adapter* and return the sink."""
+def _run_orchestrator(
+    adapter: DeviceAdapter,
+    *,
+    mappers: MapperRegistry | None = None,
+    sinks: list[ObservationSink] | None = None,
+) -> _RecordingSink:
+    """Run the orchestrator to completion against *adapter* and return the recording sink.
+
+    *sinks* run before the recording sink, so a failing one shows whether the
+    remaining sinks still receive the Observation.
+    """
     sink = _RecordingSink()
     orchestrator = Orchestrator(
         adapter,
         _fresh_chain(),
-        default_mapper_registry(),
-        [sink],
+        mappers if mappers is not None else default_mapper_registry(),
+        [*(sinks or []), sink],
         patient_ref=_PATIENT_REF,
         device_ref=_DEVICE_REF,
     )
@@ -165,13 +177,18 @@ def _is_distinctive(value: float) -> bool:
     )
 
 
+def _formatted(record: logging.LogRecord) -> str:
+    """Render *record* as a handler would: the message, then any traceback."""
+    return logging.Formatter("%(levelname)s %(message)s").format(record)
+
+
 def _assert_value_absent_from_info_logs(records: list[logging.LogRecord], value: float) -> None:
-    """Assert no INFO+ record's message contains any rendering of *value*."""
+    """Assert no INFO+ record, traceback included, contains any rendering of *value*."""
     needles = _value_renderings(value)
     for record in records:
         if record.levelno < logging.INFO:
             continue
-        message = record.getMessage()
+        message = _formatted(record)
         for needle in needles:
             assert needle not in message, (
                 f"measurement value {needle!r} leaked into an {record.levelname} log: {message!r}"
@@ -279,3 +296,72 @@ def test_accepted_reading_publishes_without_leaking_value(
 
     assert len(sink.published) == 1
     _assert_value_absent_from_info_logs(caplog.records, 72.0)
+
+
+# --- Failures while building or publishing an Observation (#52) -----------------
+
+_LEAKY_VALUE = 137.25
+
+
+class _StrictValue(BaseModel):
+    """A model that rejects a fractional value, as a FHIR model can reject a reading."""
+
+    value: int
+
+
+class _FailingMapper(VitalMapper):
+    """Fails the way resource construction can: a pydantic error quoting the input."""
+
+    def to_observation(
+        self, vital: VitalSign, patient_ref: str, device_ref: str, issued: datetime
+    ) -> Observation:
+        _StrictValue(value=vital.value)  # type: ignore[attr-defined]
+        raise AssertionError("unreachable: the value is fractional")
+
+
+class _FailingSink(ObservationSink):
+    """A sink whose error message quotes the Observation's value."""
+
+    async def publish(self, observation: Observation) -> None:
+        quantity = observation.valueQuantity
+        raise ValueError(f"cannot store value {quantity.value if quantity else None}")
+
+
+def test_build_failure_logs_the_type_not_the_value(caplog: pytest.LogCaptureFixture) -> None:
+    """A failed Observation build is logged at ERROR by vital and error type; details at DEBUG."""
+    registry = MapperRegistry()
+    registry.register(HeartRate, _FailingMapper())
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        sink = _run_orchestrator(_ValueEmittingAdapter(_LEAKY_VALUE), mappers=registry)
+
+    assert sink.published == []
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert [r.getMessage() for r in errors] == [
+        "Failed to build Observation for a reading from HeartRate (ValidationError); skipping."
+    ]
+    assert errors[0].exc_info is None
+    _assert_value_absent_from_info_logs(caplog.records, _LEAKY_VALUE)
+    # The details are still there for debugging, at DEBUG only.
+    details = [_formatted(r) for r in caplog.records if r.levelno == logging.DEBUG and r.exc_info]
+    assert len(details) == 1
+    assert "input_value=137.25" in details[0]
+
+
+def test_sink_failure_logs_the_type_not_the_value(caplog: pytest.LogCaptureFixture) -> None:
+    """A failing sink is logged by name and error type; the next sink still gets the Observation."""
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        sink = _run_orchestrator(_ValueEmittingAdapter(_LEAKY_VALUE), sinks=[_FailingSink()])
+
+    assert len(sink.published) == 1
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == [
+        "Sink _FailingSink failed to publish an Observation (ValueError); continuing."
+    ]
+    _assert_value_absent_from_info_logs(caplog.records, _LEAKY_VALUE)
+    assert any(
+        "cannot store value 137.25" in _formatted(r)
+        for r in caplog.records
+        if r.levelno == logging.DEBUG
+    )
