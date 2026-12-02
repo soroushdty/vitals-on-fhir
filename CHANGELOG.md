@@ -5,6 +5,20 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Bluetooth warning covers every supported device
+
+The start screen, README and security steering warned only about the Heart Rate
+Service, although the service now reads cuffs, thermometers, pulse oximeters and
+scales. Their profiles require an encrypted link, but at a level that allows
+unauthenticated pairing (#68).
+
+- Changed: the dashboard start screen adds an "Other Bluetooth devices" note
+  beside the heart-rate broadcast warning
+- Changed: README Security section; steering `security-privacy.md` gains
+  "Other health profiles"
+- Added: `docs/device-compatibility.md` "Bluetooth link security", citing each
+  profile's Security Considerations section
+
 ## [2026-12-02] — Thermometer reads its static Temperature Type
 
 A thermometer whose measurement site cannot change reports it once, in the

@@ -53,6 +53,13 @@ The Bluetooth Heart Rate Service (`0x180D`) is **unauthenticated**: when broadca
 - Do not attempt to add BLE-level authentication or encryption — the standard channel does not support it.
 - Advise users to disable HR broadcast on the device when the monitoring session is not in use.
 
+### Other health profiles
+
+The Blood Pressure, Health Thermometer, Pulse Oximeter and Weight Scale profiles require their characteristics to be read over an encrypted link (LE Security Mode 1, Level 2 or higher), but Level 2 allows **unauthenticated** pairing, and a device may not follow its profile. The per-profile requirements and sources are in `docs/device-compatibility.md` ("Bluetooth link security").
+
+- Do not call these devices unauthenticated or "open broadcast" like heart rate; do not call them secure either.
+- The README and the dashboard start screen say both: they encrypt, but pairing is unauthenticated and conformance is not guaranteed.
+
 ## Data storage and retention
 
 - Observations are kept **in memory only** during the MVP. They are lost on process restart. There is no disk persistence, no database, and no remote storage.

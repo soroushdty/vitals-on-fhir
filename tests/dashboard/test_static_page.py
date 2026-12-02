@@ -322,3 +322,14 @@ def test_silence_note_is_only_for_streaming_vitals() -> None:
     assert "currentVital.continuous" in note
     assert "streaming &&" in note
     assert "off the skin" not in note  # the hint comes from the vital sign
+
+
+def test_start_screen_warns_about_every_supported_bluetooth_device() -> None:
+    """Heart-rate broadcast is open; the other profiles encrypt but pair unauthenticated (#68)."""
+    home_text = _text_inside(_outline(), "home-view")
+
+    assert "heart rate service is an unauthenticated channel" in home_text
+    for device in ("blood-pressure cuffs", "thermometers", "pulse oximeters", "scales"):
+        assert device in home_text, device
+    assert "encrypt" in home_text
+    assert "unauthenticated pairing" in home_text
