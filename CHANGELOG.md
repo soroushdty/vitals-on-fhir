@@ -5,6 +5,20 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Release workflow runs for tags without a `v`
+
+The releases `1.0.0` and `1.1.0` were tagged without a `v`, so the Release
+workflow (which only matched `vX.Y.Z`) never ran and no image was published;
+`pyproject.toml` also still said `0.1.0`, which the workflow's version check
+would have refused.
+
+- Changed: `.github/workflows/release.yml` runs for `vX.Y.Z` and `X.Y.Z`
+  tags and compares the tag without its `v` to `pyproject.toml`'s version
+- Changed: when a Release already exists for the tag (made on the Releases
+  page), the workflow adds the `docker pull` notes to it instead of failing
+- Changed: version `1.1.1` in `pyproject.toml` and `uv.lock`
+- Changed: `docs/docker.md` and steering `tech.md` describe both tag forms
+
 ## [2026-12-02] — Settings page in the dashboard
 
 Every setting lived in `config.yaml`, `.env` or the environment, and changing
