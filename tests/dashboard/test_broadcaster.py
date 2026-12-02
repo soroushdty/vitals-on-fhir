@@ -270,3 +270,30 @@ def test_state_change_carries_the_reason_and_replays_it() -> None:
     }
     assert json.loads(late[0])["reason"] == "no device with service 0x180D found"
     assert json.loads(early[1]) == {"type": "connection_state", "state": "connected"}
+
+
+def test_reading_counts_reach_every_client_and_later_ones() -> None:
+    """Counts are pushed as ``reading_counts``; a client connecting later gets the latest (#80)."""
+    counts = {
+        "kept": 3,
+        "rejected": {"duplicate": 1},
+        "failed": 0,
+        "since": "2026-07-02T08:00:00+00:00",
+    }
+
+    async def scenario() -> tuple[list[str], list[str]]:
+        broadcaster = DashboardBroadcaster()
+        early = FakeWebSocket()
+        await broadcaster.register(early)
+        await broadcaster.on_state_change("connected")
+        await broadcaster.on_counts({**counts, "kept": 2})
+        await broadcaster.on_counts(counts)
+        late = FakeWebSocket()
+        await broadcaster.register(late)
+        return early.messages, late.messages
+
+    early, late = asyncio.run(scenario())
+    assert json.loads(early[-1]) == {"type": "reading_counts", "counts": counts}
+    # The late client gets the state, then only the latest counts.
+    assert [json.loads(m)["type"] for m in late] == ["connection_state", "reading_counts"]
+    assert json.loads(late[1])["counts"] == counts

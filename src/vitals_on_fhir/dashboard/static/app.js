@@ -27,6 +27,11 @@
  * scenario from the beginning. A third envelope, { "type": "reset" }, then
  * tells every open page to clear its chart and readings.
  *
+ * A fourth, { "type": "reading_counts", "counts": { "kept", "rejected",
+ * "failed", "since" } }, says how many readings were kept and how many each
+ * validator rejected (#80). It holds counts only, never a value; the line under
+ * the connection status shows it.
+ *
  * Streaming readings are also drawn as a live strip chart (plain SVG, no libraries): a
  * fixed time scale with a gridline every 10 seconds, counted from the first
  * reading, that grows to the right and scrolls sideways. It follows the latest
@@ -49,6 +54,17 @@
   "use strict";
 
   // Human-readable labels for the adapter ConnectionState wire values.
+  // Why a reading was rejected, by validator name (validation/builtin). A
+  // validator not listed here (a third-party one) is shown by its name.
+  var REJECTION_LABELS = {
+    plausible_range: "implausible value",
+    component_range: "implausible component value",
+    sensor_contact: "no sensor contact",
+    device_status: "flagged by the device",
+    device_user: "another user of the device",
+    duplicate: "duplicate"
+  };
+
   var DEVICE_STATE_LABELS = {
     connected: "Connected to the device",
     connecting: "Connecting to the device…",
@@ -150,6 +166,7 @@
     els.simStatus = document.getElementById("sim-status");
     els.readingNote = document.getElementById("reading-note");
     els.connectionReason = document.getElementById("connection-reason");
+    els.readingCounts = document.getElementById("reading-counts");
     els.deviceProps = document.getElementById("device-props");
     els.homeView = document.getElementById("home-view");
     els.appView = document.getElementById("app-view");
@@ -530,6 +547,33 @@
       setStatus(label, "down");
       markStale();
     }
+  }
+
+  // "Readings: 120 kept, 3 rejected (implausible value: 2, duplicate: 1)".
+  // Built as text, never HTML: validator names come from the server.
+  function handleReadingCounts(counts) {
+    if (!counts || typeof counts !== "object") {
+      return;
+    }
+    var rejected = counts.rejected || {};
+    var reasons = [];
+    var rejectedTotal = 0;
+    Object.keys(rejected).forEach(function (name) {
+      var count = Number(rejected[name]) || 0;
+      rejectedTotal += count;
+      reasons.push((REJECTION_LABELS[name] || name) + ": " + count);
+    });
+    var failed = Number(counts.failed) || 0;
+    if (failed > 0) {
+      rejectedTotal += failed;
+      reasons.push("could not be converted to FHIR: " + failed);
+    }
+    var text = "Readings: " + (Number(counts.kept) || 0) + " kept, " + rejectedTotal + " rejected";
+    if (reasons.length) {
+      text += " (" + reasons.join(", ") + ")";
+    }
+    els.readingCounts.textContent = text;
+    els.readingCounts.hidden = false;
   }
 
   // A new simulated session started: forget everything shown so far.
@@ -927,6 +971,8 @@
       handleConnectionState(envelope.state, envelope.reason);
     } else if (envelope.type === "reset") {
       resetDisplay();
+    } else if (envelope.type === "reading_counts") {
+      handleReadingCounts(envelope.counts);
     }
   }
 

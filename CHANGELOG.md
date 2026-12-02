@@ -5,6 +5,20 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Reading counts: kept, rejected per validator, failed
+
+Rejected readings were only logged, so there was no way to see how noisy a
+device or a session is (#80, from #10 item 2).
+
+- Added: `pipeline.ReadingCounts`, given every reading's outcome by the
+  orchestrator (`Orchestrator(counts=...)`): kept, rejected by validator name,
+  or failed to build. Counts only, never a value
+- Added: `GET /reading-counts` (token required), `create_app(reading_counts=...)`
+- Added: dashboard WebSocket message `reading_counts`
+  (`DashboardBroadcaster.on_counts`), sent again to a dashboard that connects
+  later; the reading card shows "Readings: N kept, M rejected (reasons)"
+- Changed: starting a simulated scenario also sets the counts back to zero
+
 ## [2026-12-02] — Cuff, oximeter, thermometer and scale identified by address
 
 The blood-pressure, pulse-oximeter, thermometer and scale adapters gave their

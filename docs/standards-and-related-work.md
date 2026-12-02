@@ -28,7 +28,7 @@ stands:
 |---|---|
 | Interoperability: standard formats and codes [1], [2] | FHIR R4 with US Core profiles, validated in CI ([conformance.md](conformance.md)); every `Device.identifier.system` is an absolute URI (#10) |
 | Tell patient-generated data from clinician-recorded vitals [2] | `phd` category and `performer` = Patient; simulated data labelled `HTEST` ([ADR-0002](adr-0002-mark-patient-generated-and-simulated-observations.md)) |
-| Quality assurance [2] | Device-flagged readings rejected ([ADR-0005](adr-0005-honour-device-reported-measurement-status.md)); counting rejections is [#80](https://github.com/soroushdty/vitals-on-fhir/issues/80) |
+| Quality assurance [2] | Device-flagged readings rejected ([ADR-0005](adr-0005-honour-device-reported-measurement-status.md)); readings kept and rejected, by reason, are counted and shown on the dashboard and at `GET /reading-counts` ([fhir-api.md](fhir-api.md#reading-counts), #80) |
 | The right patient's record [2] | Multi-user cuffs and scales record only the configured user ([ADR-0004](adr-0004-attribute-multi-user-device-readings.md)) |
 | Data overload [1], summaries [2] | Heart-rate aggregation before an EHR: [#79](https://github.com/soroushdty/vitals-on-fhir/issues/79) |
 | Device validation and calibration [2] | Evidence per device: [#81](https://github.com/soroushdty/vitals-on-fhir/issues/81) |

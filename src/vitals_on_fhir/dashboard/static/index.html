@@ -142,6 +142,10 @@
             <strong id="connection-status" role="status" aria-live="polite">Not connected</strong>
           </p>
 
+          <!-- How many readings were kept and rejected, and why (#80): counts only,
+               pushed by the server as "reading_counts" (app.js). -->
+          <p class="status-line" id="reading-counts" aria-live="polite" hidden></p>
+
           <!-- While the service keeps looking for the device: why it is not connected yet. -->
           <p class="reading-note" id="connection-reason" role="status" aria-live="polite" hidden></p>
 
