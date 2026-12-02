@@ -3,14 +3,26 @@
 
 The page has two screens. The start screen carries the safety and scope notes
 and the access token; nothing connects until "I understand". The app screen has
-a Home button, the readings on the left with the device details under the heart
-rate, and the FHIR resource viewer on the right.
+a Home button, the readings on the left with the device details under the latest
+reading, and the FHIR resource viewer on the right. Readings are presented by
+their LOINC code, for each of the five vital signs (#51).
 """
 
 from __future__ import annotations
 
+import re
 from html.parser import HTMLParser
 from pathlib import Path
+
+import pytest
+
+from vitals_on_fhir.vitals import (
+    BloodPressure,
+    BodyTemperature,
+    BodyWeight,
+    HeartRate,
+    OxygenSaturation,
+)
 
 _STATIC = Path(__file__).resolve().parents[2] / "src" / "vitals_on_fhir" / "dashboard" / "static"
 
@@ -25,10 +37,12 @@ class _Outline(HTMLParser):
         self.stack: list[str] = []
         self.ancestors: dict[str, list[str]] = {}
         self.text_by_ancestor: dict[str, list[str]] = {}
+        self.attributes: dict[str, dict[str, str | None]] = {}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         element_id = dict(attrs).get("id") or f"<{tag}>"
         self.ancestors.setdefault(element_id, list(self.stack))
+        self.attributes.setdefault(element_id, dict(attrs))
         if tag not in self._VOID:
             self.stack.append(element_id)
 
@@ -114,7 +128,7 @@ def test_fhir_viewer_sits_beside_the_readings() -> None:
 
     for element_id in ("fhir-card", "fhir-json", "fhir-pause", "fhir-trail", "fhir-recent"):
         assert "app-side" in outline.ancestors[element_id], element_id
-    for element_id in ("reading-card", "hr-chart"):
+    for element_id in ("reading-card", "vital-chart"):
         assert "app-main" in outline.ancestors[element_id], element_id
     script = _script()
     for element_id in ("fhir-json", "fhir-pause", "fhir-trail", "fhir-recent"):
@@ -124,23 +138,24 @@ def test_fhir_viewer_sits_beside_the_readings() -> None:
 
 
 def test_device_details_sit_in_the_latest_reading_card() -> None:
-    """Device details are rendered under the heart rate, from the FHIR Device resource."""
+    """Device details are rendered under the latest reading, from the FHIR Device resource."""
     outline = _outline()
     script = _script()
 
-    assert "reading-card" in outline.ancestors["hr-value"]
+    assert "reading-card" in outline.ancestors["reading-value"]
     assert "reading-card" in outline.ancestors["device-props"]
     assert '"device-props"' in script
     assert '"/fhir/"' in script
 
 
-def test_heart_rate_chart_is_a_scrolling_strip_with_10_second_ticks() -> None:
-    """The chart is titled "Heart rate", scrolls sideways, and ticks every 10 s."""
+def test_chart_is_a_scrolling_strip_with_10_second_ticks() -> None:
+    """The chart scrolls sideways and ticks every 10 s; it is hidden until a streaming reading."""
     outline = _outline()
     script = _script()
     css = (_STATIC / "style.css").read_text(encoding="utf-8")
 
-    assert _text_inside(outline, "chart-heading") == "heart rate"
+    assert "chart-card" in outline.ancestors["vital-chart"]
+    assert "hidden" in outline.attributes["chart-card"]
     assert "CHART_TICK_S = 10;" in script
     assert 'sec + " s"' in script
     assert "CHART_WINDOW_MS" not in script
@@ -235,3 +250,75 @@ def test_connection_reason_is_shown_under_the_status() -> None:
     assert "reading-card" in outline.ancestors["connection-reason"]
     assert "handleConnectionState(envelope.state, envelope.reason)" in script
     assert '"connection-reason"' in script
+
+
+# --- Every vital sign, not just heart rate (#51) --------------------------------
+
+
+def _vitals_table() -> dict[str, str]:
+    """Map each LOINC code in app.js's ``VITALS`` table to the text of its entry."""
+    script = _script()
+    table = script[script.index("var VITALS = {") :]
+    table = table[: table.index("\n  };\n")]
+    starts = list(re.finditer(r'^    "([0-9]+-[0-9])": \{', table, flags=re.MULTILINE))
+    return {
+        match.group(1): table[
+            match.end() : (starts[i + 1].start() if i + 1 < len(starts) else None)
+        ]
+        for i, match in enumerate(starts)
+    }
+
+
+_ALL_VITALS = (HeartRate, OxygenSaturation, BodyTemperature, BodyWeight, BloodPressure)
+
+
+@pytest.mark.parametrize("vital_class", _ALL_VITALS, ids=lambda cls: cls.__name__)
+def test_every_vital_sign_has_a_name_and_unit_on_the_page(vital_class: type) -> None:
+    """The tile names each built-in vital sign and gives its unit, by LOINC code."""
+    entry = _vitals_table().get(vital_class.loinc_code)
+
+    assert entry is not None, vital_class.loinc_code
+    assert re.search(r'name: "[^"]+"', entry)
+    assert re.search(r'unit: "[^"]+"', entry)
+
+
+def test_only_streaming_vitals_are_charted() -> None:
+    """Heart rate and SpO2 stream; cuffs, thermometers and scales send one reading each."""
+    continuous = {code for code, entry in _vitals_table().items() if "continuous: true" in entry}
+
+    assert continuous == {HeartRate.loinc_code, OxygenSaturation.loinc_code}
+    for code in continuous:
+        assert "chart:" in _vitals_table()[code]
+        assert "silenceHint:" in _vitals_table()[code]
+
+
+def test_blood_pressure_is_shown_as_systolic_over_diastolic() -> None:
+    """The blood-pressure tile lists the component codes in systolic, diastolic order."""
+    entry = _vitals_table()[BloodPressure.loinc_code]
+    codes = [spec.loinc_code for spec in BloodPressure.components]
+
+    assert [spec.field_name for spec in BloodPressure.components] == ["systolic", "diastolic"]
+    assert f'components: ["{codes[0]}", "{codes[1]}"]' in entry
+    assert 'unit: "mmHg"' in entry
+    assert '.join("/")' in _function_body(_script(), "readingText")
+
+
+def test_tile_has_no_heart_rate_wording_of_its_own() -> None:
+    """The unit and the chart title come from the reading, not from the page."""
+    html = (_STATIC / "index.html").read_text(encoding="utf-8").lower()
+    script = _script()
+
+    assert "beats per minute" not in html
+    outline = _outline()
+    for card in ("reading-card", "chart-card"):
+        assert "heart" not in _text_inside(outline, card), card
+    assert "receiving heart rate" not in script
+
+
+def test_silence_note_is_only_for_streaming_vitals() -> None:
+    """A reading from a cuff, thermometer or scale is not called stale between measurements."""
+    note = _function_body(_script(), "updateSilenceNote")
+
+    assert "currentVital.continuous" in note
+    assert "streaming &&" in note
+    assert "off the skin" not in note  # the hint comes from the vital sign
