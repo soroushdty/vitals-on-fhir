@@ -31,10 +31,17 @@ rpm=$(one "vitals-on-fhir-*.$arch.rpm")
 tarball=$(one "vitals-on-fhir-*-linux-$arch.tar.gz")
 appimage=$(one "vitals-on-fhir-*-$arch.AppImage")
 
-# Run in the container: start the command given as $1 in demo mode on port $2,
-# check it with the bundle's own Python (the images have no curl), stop it.
+# Run in the container: start the command given as $1 in demo mode on a free
+# port, check it with the bundle's own Python ($2; the images have no curl),
+# make sure the server that answered is the one started here, and stop it.
+# (Host networking: a fixed port could already be taken by a server on the
+# host, which would then be the one checked.)
+# The checkout's dashboard is mounted at /static: every file in it must be
+# served byte for byte, so a package cannot carry a stale or partial dashboard,
+# and the font and logos with their media types.
 probe='
-cmd=$1 port=$2 py=$3
+cmd=$1 py=$2
+port=$($py -I -c "import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 0)); print(s.getsockname()[1])")
 VOF_PORT=$port $cmd >/tmp/vof.log 2>&1 &
 pid=$!
 $py -I -c "
@@ -51,19 +58,33 @@ else:
 bundle = json.load(urllib.request.urlopen(base + \"/fhir/Observation\", timeout=5))
 assert bundle[\"resourceType\"] == \"Bundle\", bundle
 print(\"ok: dashboard and /fhir/Observation answer\")
+import os
+n = 0
+for d, _, fs in os.walk(\"/static\"):
+    for f in fs:
+        rel = os.path.relpath(os.path.join(d, f), \"/static\")
+        r = urllib.request.urlopen(base + \"/\" + rel, timeout=5)
+        with open(os.path.join(d, f), \"rb\") as local:
+            assert r.read() == local.read(), rel + \" differs from this checkout\"
+        want = {\".woff2\": \"font/woff2\", \".webp\": \"image/webp\"}.get(os.path.splitext(rel)[1])
+        got = r.headers[\"Content-Type\"]
+        assert want is None or got == want, rel + \" served as \" + got
+        n += 1
+assert n, \"no dashboard files under /static\"
+print(\"ok: all %d dashboard files are served as in this checkout\" % n)
 " || { cat /tmp/vof.log; exit 1; }
+kill -0 $pid 2>/dev/null || { echo "FAIL: the service started here is not running"; cat /tmp/vof.log; exit 1; }
 kill $pid
 wait $pid 2>/dev/null || true
 '
 
-port=8790
 check() { # check IMAGE INSTALL-COMMANDS RUN-COMMAND PYTHON [AFTER-COMMANDS]
     local image=$1 install=$2 cmd=$3 py=$4 after=${5:-true}
-    port=$((port + 1))
     echo "== $image: $cmd"
-    docker run --rm --network host -v "$out:/pkgs:ro" "$image" sh -ec "
+    docker run --rm --network host -v "$out:/pkgs:ro" \
+        -v "$root/src/vitals_on_fhir/dashboard/static:/static:ro" "$image" sh -ec "
         $install
-        sh -ec '$probe' probe '$cmd' $port '$py'
+        sh -ec '$probe' probe '$cmd' '$py'
         $after
     "
 }

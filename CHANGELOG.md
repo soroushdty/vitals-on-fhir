@@ -27,6 +27,14 @@ bundling its own CPython, so the only requirement is glibc 2.28 or later.
   (`/usr/share/zoneinfo`, missing from minimal images such as `ubuntu:24.04`)
   the service did not start: even the default `VOF_SEARCH_TIMEZONE=UTC` failed
   as "Invalid timezone setting". Python's `zoneinfo` now falls back to it
+- Fixed: the dashboard's font (`.woff2`) and logos (`.webp`) were served as
+  `application/octet-stream` on a host without `/etc/mime.types`, such as the
+  container image and minimal systems running the packages; the dashboard's
+  static handler in `api/app.py` now names both on any host
+- Added: both smoke tests (`tools/docker_smoke_test.sh`,
+  `packaging/linux/test.sh`) fetch every file under `dashboard/static` from
+  the built image or package and compare it byte for byte with the checkout,
+  so a release cannot carry a stale or partial dashboard
 - Changed: steering `tech.md` (CI expectations, Linux packages, releases) and
   `structure.md` (`packaging/linux/`)
 

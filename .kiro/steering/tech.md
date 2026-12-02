@@ -119,10 +119,12 @@ Every push and pull request must pass:
    `tools/make_conformance_examples.py` writes (`docs/conformance.md`)
 6. `docker` (a separate job) — the container image builds, and
    `tools/docker_smoke_test.sh` finds it serving the dashboard and the FHIR API
-   in demo mode, running as `nobody`, and stopping promptly (`docs/docker.md`)
+   in demo mode, every dashboard file byte for byte as in the checkout,
+   running as `nobody`, and stopping promptly (`docs/docker.md`)
 7. `linux-packages` (a separate job) — `packaging/linux/build.sh` builds the
    `.deb`, `.rpm`, AppImage and tarball, and `packaging/linux/test.sh` installs
-   and runs each in a clean container (`docs/linux-packages.md`)
+   and runs each in a clean container, again comparing every dashboard file
+   with the checkout (`docs/linux-packages.md`)
 
 Tests marked `hardware` are excluded from CI by default (they require physical devices). The `hardware` marker must be registered in `pytest.ini` or `pyproject.toml`.
 
