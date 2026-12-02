@@ -124,8 +124,8 @@ Configuration comes from environment variables (or `.env`), plus an optional YAM
 ## Development
 
 ```bash
-uv run pytest                  # fast suite (no hardware required)
-uv run pytest -m hardware      # tests that need a real device
+uv run pytest -n auto          # fast suite, in parallel (no hardware required)
+uv run pytest -m hardware      # tests that need a real device (serially)
 uv run ruff check .            # lint
 uv run ruff format .           # format
 uv run mypy src                # type check

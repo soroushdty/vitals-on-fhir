@@ -42,10 +42,13 @@ uv run vitals-on-fhir --adapter miband10
 # Run (third-party adapter by class path)
 uv run vitals-on-fhir --adapter mypackage.adapters.MyStrapAdapter
 
-# Fast test suite (no hardware, default)
-uv run pytest
+# Fast test suite (no hardware, default), in parallel with pytest-xdist
+uv run pytest -n auto
 
-# Tests requiring a real device
+# One test on its own, serially (for debugging)
+uv run pytest -n 0 tests/path/to/test_file.py
+
+# Tests requiring a real device (serially: there is one device)
 uv run pytest -m hardware
 
 # Lint
@@ -110,7 +113,7 @@ Every push and pull request must pass:
 1. `ruff check .` — zero lint errors
 2. `ruff format --check .` — the code is formatted
 3. `mypy src` — zero type errors (strict mode)
-4. `pytest` (fast suite, no `hardware` marker) — all tests pass
+4. `pytest -n auto` (fast suite, no `hardware` marker, in parallel) — all tests pass
 
 Tests marked `hardware` are excluded from CI by default (they require physical devices). The `hardware` marker must be registered in `pytest.ini` or `pyproject.toml`.
 

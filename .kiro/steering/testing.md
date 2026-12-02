@@ -8,7 +8,8 @@ fileMatchPattern: "tests/**"
 ## Strategy
 
 - Tests live in `tests/`, mirroring `src/vitals_on_fhir/`. A test for `vitals/builtin/heart_rate.py` goes in `tests/vitals/test_heart_rate.py`.
-- The fast suite (`uv run pytest`) runs without hardware and without a running server. It must pass in CI.
+- The fast suite (`uv run pytest -n auto`) runs without hardware and without a running server. It must pass in CI.
+- The fast suite runs in parallel with `pytest-xdist`, so every test must be independent of order and of which worker runs it: use `tmp_path`, `tmp_path_factory` and `monkeypatch` rather than fixed paths, hand-set environment variables or module state left mutated, and never write into the repository. A session-scoped fixture runs once per worker. Debug a single test serially with `-n 0`.
 - Tests needing a real BLE device carry the `hardware` pytest marker and are excluded from CI by default.
 - Do not write tests that start or connect to a live server process.
 - Do not automatically add tests beyond what a spec explicitly requests — but every concrete class and every ABC must have at minimum the coverage items described below.
