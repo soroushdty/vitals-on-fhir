@@ -30,7 +30,8 @@ cases the design did not settle:
 
 ### Sources reviewed (2026-12-02)
 
-- **GATT Specification Supplement, Date Time** [1]: Year `0` means "the year is
+- **GATT Specification Supplement**, version date 2026-09-09, §3.80 Date Time,
+  Table 3.144 [1]: Year `0` means "the year is
   not known", Month `0` "the month is not known", and Day `0` "the day of month
   is not known". Hours, Minutes and Seconds have no "unknown" value, so `00:00:00`
   is a real time (midnight).
@@ -71,11 +72,12 @@ cases the design did not settle:
   checks each of these outcomes.
 - Not settled here: whether a device that advertises only briefly after
   measuring is missed while the adapter waits to reconnect (the back-off is
-  capped at 30 s). That needs real hardware; see #53.
+  capped at 30 s). That needs real hardware; see #75.
 
 ## References
 
-1. Bluetooth SIG. GATT Specification Supplement, Date Time characteristic
-   (`org.bluetooth.characteristic.date_time`), as published in the SIG's GSS
-   source repository, retrieved 2026-12-02.
+1. Bluetooth SIG. GATT Specification Supplement, version date 2026-09-09.
+   <https://www.bluetooth.com/specifications/gss/>. The same text is in the
+   SIG's YAML source,
    <https://bitbucket.org/bluetooth-SIG/public/src/main/gss/org.bluetooth.characteristic.date_time.yaml>
+   (retrieved 2026-12-02).

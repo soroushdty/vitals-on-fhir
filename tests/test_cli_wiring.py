@@ -6,7 +6,8 @@
   The readings go through the chain the CLI built, so deleting or swapping a
   line of the wiring fails a test (the validator tests build their overrides by
   hand and cannot catch that).
-- ``_resolve_adapter`` maps each mock short name to its class.
+- ``_resolve_adapter`` maps each mock short name to its class, paced by
+  ``mock_interval``.
 - The ``timezone`` setting reaches the parsers of the three adapters that
   decode a device timestamp, through ``_run``.
 
@@ -27,6 +28,7 @@ import pytest
 
 from vitals_on_fhir import cli
 from vitals_on_fhir.adapters import (
+    BloodPressureEmissionMode,
     MockBloodPressureAdapter,
     MockOximeterAdapter,
     MockThermometerAdapter,
@@ -238,6 +240,27 @@ def test_mock_short_names_resolve_to_their_adapters(name: str, adapter_class: ty
     adapter = cli._resolve_adapter(name, Settings())
 
     assert type(adapter) is adapter_class
+
+
+def test_mock_bp_backlog_selects_the_backlog_mode() -> None:
+    """``mock-bp-backlog`` is the blood-pressure mock replaying a stored backlog (#75)."""
+    adapter = cli._resolve_adapter("mock-bp-backlog", Settings())
+
+    assert type(adapter) is MockBloodPressureAdapter
+    assert adapter._emission_mode is BloodPressureEmissionMode.BACKLOG
+    assert cli._resolve_adapter("mock-bp", Settings())._emission_mode is (
+        BloodPressureEmissionMode.VALID
+    )
+
+
+@pytest.mark.parametrize(
+    "name", ["mock", "mock-bp", "mock-bp-backlog", "mock-spo2", "mock-temp", "mock-weight"]
+)
+def test_every_mock_waits_mock_interval_between_readings(name: str) -> None:
+    """``VOF_MOCK_INTERVAL`` paces every mock; none falls back to its fast test default (#75)."""
+    adapter = cli._resolve_adapter(name, Settings(mock_interval=2.5))
+
+    assert adapter._interval == 2.5
 
 
 # --- The timezone setting reaches the parsers ------------------------------------

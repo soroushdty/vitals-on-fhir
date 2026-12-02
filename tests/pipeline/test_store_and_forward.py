@@ -151,3 +151,61 @@ def test_queued_burst_is_stored_in_measurement_order_once_each(
         assert effective < started <= issued  # measured in July, produced now
     for _, _, effective, _ in rows[:2]:
         assert effective >= started  # no device time: stamped on arrival
+
+
+def test_mock_bp_backlog_from_the_cli_ends_up_ordered_and_deduplicated(
+    fake_bleak: type[_FakeBleak],
+) -> None:
+    """``mock-bp-backlog`` through the CLI-built pipeline: three stored, then live (#75)."""
+    settings = Settings(mock_interval=0.01)
+    store = InMemoryObservationStore(max_size=100)
+    adapter = cli._resolve_adapter("mock-bp-backlog", settings)
+
+    async def _relay(state: ConnectionState, reason: str | None = None) -> None:
+        return None
+
+    orchestrator = cli._build_orchestrator(
+        adapter,
+        settings,
+        patient_ref="Patient/local-patient",
+        device_ref="Device/mock",
+        sinks=[store],
+        state_relay=_relay,
+    )
+
+    async def scenario() -> tuple[list[tuple[float, float, datetime, datetime]], datetime]:
+        started = datetime.now(UTC)
+        run = asyncio.create_task(orchestrator.run())
+
+        async def two_live_readings_stored() -> None:
+            while len(await store.search(date_from=started)) < 2:
+                await asyncio.sleep(0.005)
+
+        try:
+            await asyncio.wait_for(two_live_readings_stored(), timeout=5.0)
+        finally:
+            await adapter.disconnect()
+            await asyncio.wait_for(run, timeout=5.0)
+
+        rows = []
+        for observation in await store.search(code="85354-9"):
+            values = {
+                c.code.coding[0].code: c.valueQuantity.value for c in observation.component or []
+            }
+            effective = datetime.fromisoformat(str(observation.effectiveDateTime))
+            issued = datetime.fromisoformat(str(observation.issued))
+            rows.append((values["8480-6"], values["8462-4"], effective, issued))
+        return rows, started
+
+    rows, started = asyncio.run(scenario())
+
+    live = [row for row in rows if row[2] >= started]
+    stored = [row for row in rows if row[2] < started]
+    assert len(live) >= 2
+    assert all((s, d) == (118, 76) for s, d, _, _ in live)
+    # Newest first; the re-sent 124/81 is stored once.
+    assert [(s, d) for s, d, _, _ in stored] == [(131, 85), (128, 83), (124, 81)]
+    effective_times = [e for _, _, e, _ in rows]
+    assert effective_times == sorted(effective_times, reverse=True)
+    for _, _, effective, issued in stored:
+        assert effective < started <= issued

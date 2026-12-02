@@ -5,6 +5,21 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Simulated cuff backlog; every mock follows `VOF_MOCK_INTERVAL`
+
+There was no way to see store-and-forward without a real cuff: the mock's
+buffered mode sent one reading and could not be chosen from the CLI. The
+blood-pressure, SpO2, temperature and weight mocks also ignored
+`VOF_MOCK_INTERVAL` when started from the CLI, and sent a reading every 10 ms
+(#75, follow-up to #53).
+
+- Added: `--adapter mock-bp-backlog` (`BloodPressureEmissionMode.BACKLOG`):
+  three stored readings, out of order and one sent twice, then live readings
+- Changed: `mock-bp`, `mock-spo2`, `mock-temp` and `mock-weight` wait
+  `VOF_MOCK_INTERVAL` seconds (default 1) between readings
+- Changed: README, steering `tech.md` and `config.yaml.example` list the new
+  adapter and describe `mock_interval` as applying to every mock
+
 ## [2026-12-02] — Store-and-forward: unknown device clocks and naive times
 
 A device whose clock was never set sends readings with an unknown date. They

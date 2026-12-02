@@ -67,6 +67,8 @@ With `--adapter mock` the dashboard also has a **Simulate a heart rhythm** panel
 
 Pick a scenario and press **Simulate**: it starts from the beginning and clears everything from the previous run (the chart, the readings, and the Observations the service had stored, so `/fhir/Observation` shows only the new run). Pressing it again restarts the same scenario. These imitate the heart *rate* only (no ECG) and are not a diagnosis. The same start is available over HTTP (with your token, if one is set): `GET /mock/scenarios` lists the options and `PUT /mock/scenario` with `{"scenario": "atrial_fibrillation"}` starts one. These paths only exist for the mock adapter.
 
+`--adapter mock-bp-backlog` imitates a blood-pressure cuff reconnecting with readings it stored while out of range: it first sends three past readings, out of order and one of them twice, then a live reading every `VOF_MOCK_INTERVAL` seconds. The Observations keep the times the readings were taken, a date search returns them in that order, and the re-sent one is stored once ([ADR-0007](docs/adr-0007-store-and-forward-timestamps.md)).
+
 **Run with a Xiaomi Smart Band 10:**
 
 1. Enable heart-rate broadcast on the band (a heart-rate sharing setting; its location varies by firmware).
@@ -106,10 +108,10 @@ Configuration comes from environment variables (or `.env`), plus an optional YAM
 | `VOF_DEMO_MODE` | `true` | With no token, run a mock adapter without authentication. `false` (or `--no-demo`) makes a missing token a startup error |
 | `VOF_HOST` | `127.0.0.1` | Bind address. Localhost by default |
 | `VOF_PORT` | `8000` | HTTP port |
-| `VOF_ADAPTER` | `mock` | `mock`, `mock-bp`, `mock-spo2`, `mock-temp`, `mock-weight` (simulated); `miband10`, `bp`, `spo2`, `temp`, `weight`, or a fully qualified class path (`package.module.ClassName`) (real devices) |
+| `VOF_ADAPTER` | `mock` | `mock`, `mock-bp`, `mock-bp-backlog`, `mock-spo2`, `mock-temp`, `mock-weight` (simulated); `miband10`, `bp`, `spo2`, `temp`, `weight`, or a fully qualified class path (`package.module.ClassName`) (real devices) |
 | `VOF_DEVICE_NAME` | *(none)* | Optional BLE name filter for device discovery: any part of the advertised name, ignoring case (e.g. `Smart Band 10`) |
 | `VOF_DEVICE_USER_ID` | *(none)* | Multi-user BP cuff or scale: the device user (0–254) whose readings are recorded. Other users' readings are rejected, and so is every reading from a multi-user device while this is unset (ADR-0004). Single-user devices ignore it |
-| `VOF_MOCK_INTERVAL` | `1.0` | Seconds between `mock` adapter readings. The simulated rhythm is picked on the dashboard |
+| `VOF_MOCK_INTERVAL` | `1.0` | Seconds between readings from any `mock-*` adapter. The simulated heart rhythm is picked on the dashboard |
 | `VOF_TIMEZONE` | `local` | Zone of a device timestamp that carries none (cuff, thermometer, scale): `local` (the host's zone) or an IANA name such as `America/Phoenix` |
 | `VOF_HR_MIN` / `VOF_HR_MAX` | `20` / `250` | Heart-rate plausibility range (bpm) |
 | `VOF_BP_SYSTOLIC_MIN` / `VOF_BP_SYSTOLIC_MAX` | `50` / `250` | Systolic plausibility range (mmHg) |
