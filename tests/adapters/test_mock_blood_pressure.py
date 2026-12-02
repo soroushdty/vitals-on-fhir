@@ -12,7 +12,7 @@ Requirements: FR-HH-9, FR-HH-6, NFR-HH-6.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from tests.adapters.contract import DeviceAdapterContract
 from vitals_on_fhir.adapters.builtin.mock import (
@@ -74,3 +74,45 @@ def test_store_and_forward_mode_has_past_effective_time() -> None:
     assert reading.effective < datetime.now(UTC)
     # Comfortably in the past (the mode subtracts several minutes).
     assert (datetime.now(UTC) - reading.effective).total_seconds() > 60
+
+
+async def _all_readings(adapter: MockBloodPressureAdapter) -> list[BloodPressure]:
+    """Connect, take every reading up to the adapter's ``count``, and disconnect."""
+    await adapter.connect()
+    try:
+        return [vital async for vital in adapter.vitals() if isinstance(vital, BloodPressure)]
+    finally:
+        await adapter.disconnect()
+
+
+def test_backlog_mode_sends_the_stored_readings_first_then_live_ones() -> None:
+    """BACKLOG: a cuff's stored readings, out of order and one twice, then live ones (#75)."""
+    adapter = MockBloodPressureAdapter(BloodPressureEmissionMode.BACKLOG, count=6, interval=0)
+    before = datetime.now(UTC)
+    readings = asyncio.run(_all_readings(adapter))
+    after = datetime.now(UTC)
+
+    stored, live = readings[:4], readings[4:]
+    connected = before.replace(second=0, microsecond=0)
+    ages = [connected - r.effective for r in stored]
+    # Allow for the minute turning over between ``before`` and the adapter's clock.
+    assert ages in (
+        [timedelta(hours=2), timedelta(hours=25), timedelta(hours=14), timedelta(hours=25)],
+        [
+            timedelta(hours=2, minutes=-1),
+            timedelta(hours=25, minutes=-1),
+            timedelta(hours=14, minutes=-1),
+            timedelta(hours=25, minutes=-1),
+        ],
+    )
+    assert [(r.systolic, r.diastolic) for r in stored] == [
+        (131.0, 85.0),
+        (124.0, 81.0),
+        (128.0, 83.0),
+        (124.0, 81.0),
+    ]
+    assert stored[1] == stored[3]  # the re-send is identical, so the duplicate check drops it
+    assert all(r.effective.second == 0 and r.effective.microsecond == 0 for r in stored)
+    assert len(live) == 2
+    assert all(before <= r.effective <= after for r in live)
+    assert [(r.systolic, r.diastolic) for r in live] == [(118.0, 76.0)] * 2

@@ -110,8 +110,8 @@ class Settings(BaseSettings):
     # "unknown user" in the Bluetooth specs, so it cannot be chosen.
     device_user_id: int | None = Field(default=None, ge=0, le=254)
 
-    # Mock heart-rate adapter: seconds between simulated readings.  The rhythm
-    # itself is chosen from the dashboard, not configured.
+    # Every mock adapter: seconds between simulated readings.  The heart-rate
+    # rhythm itself is chosen from the dashboard, not configured.
     mock_interval: float = Field(default=1.0, gt=0)
 
     # Validation bounds — heart rate (bpm)

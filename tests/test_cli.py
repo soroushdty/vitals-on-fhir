@@ -184,7 +184,9 @@ def test_help_works_whatever_the_config_file_contains(
 # --- Demo mode: which authenticator a missing token leads to ---
 
 
-@pytest.mark.parametrize("adapter", ["mock", "mock-bp", "mock-spo2", "mock-temp", "mock-weight"])
+@pytest.mark.parametrize(
+    "adapter", ["mock", "mock-bp", "mock-bp-backlog", "mock-spo2", "mock-temp", "mock-weight"]
+)
 def test_no_token_with_a_mock_adapter_runs_in_demo_mode(adapter: str) -> None:
     """With demo mode on and no token, every mock adapter runs without auth."""
     authenticator = _build_authenticator(Settings(), adapter, demo_mode=True)

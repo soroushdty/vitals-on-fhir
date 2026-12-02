@@ -12,8 +12,8 @@ Responsibilities (design §11):
    logged — it may carry ``VOF_API_TOKEN`` (NFR-5, ``security-privacy.md``).
 2. Parse ``--adapter`` (defaulting to the configured value) and resolve it to a
    concrete :class:`~vitals_on_fhir.adapters.DeviceAdapter`: the short names
-   ``mock``, ``mock-bp``, ``mock-spo2``, ``mock-temp``, ``mock-weight``,
-   ``miband10``, ``bp``, ``spo2``, ``temp``, and ``weight`` map
+   ``mock``, ``mock-bp``, ``mock-bp-backlog``, ``mock-spo2``, ``mock-temp``,
+   ``mock-weight``, ``miband10``, ``bp``, ``spo2``, ``temp``, and ``weight`` map
    to the built-in adapters, and any other value is treated as a fully
    qualified ``package.module.ClassName`` imported via :mod:`importlib` (FR-13).
 3. Build the startup ``Patient`` and ``Device`` resources and derive their
@@ -50,6 +50,7 @@ import uvicorn
 from vitals_on_fhir import dashboard as _dashboard
 from vitals_on_fhir.adapters import (
     BloodPressureBleAdapter,
+    BloodPressureEmissionMode,
     DeviceAdapter,
     HealthThermometerBleAdapter,
     HeartRateScenario,
@@ -101,7 +102,9 @@ logger = logging.getLogger(__name__)
 _STATIC_DIR = Path(_dashboard.__file__).parent / "static"
 
 #: Adapter short names that produce simulated data, the only ones demo mode runs.
-_MOCK_ADAPTERS = frozenset({"mock", "mock-bp", "mock-spo2", "mock-temp", "mock-weight"})
+_MOCK_ADAPTERS = frozenset(
+    {"mock", "mock-bp", "mock-bp-backlog", "mock-spo2", "mock-temp", "mock-weight"}
+)
 
 
 def _resolve_config_path(argv: list[str] | None = None) -> Path:
@@ -146,8 +149,8 @@ def _resolve_adapter(
 ) -> DeviceAdapter:
     """Resolve *adapter_spec* to an instantiated :class:`DeviceAdapter`.
 
-    The short names ``mock``, ``mock-bp``, ``mock-spo2``, ``mock-temp``,
-    ``mock-weight``, ``miband10``, ``bp``, ``spo2``, ``temp``, and ``weight`` map
+    The short names ``mock``, ``mock-bp``, ``mock-bp-backlog``, ``mock-spo2``,
+    ``mock-temp``, ``mock-weight``, ``miband10``, ``bp``, ``spo2``, ``temp``, and ``weight`` map
     to the shipped built-in adapters.  Any other value is
     treated as a fully qualified ``package.module.ClassName`` and imported
     dynamically, so third-party adapters are selectable without modifying the
@@ -184,7 +187,11 @@ def _resolve_adapter(
             on_restart=on_restart,
         )
     if adapter_spec == "mock-bp":
-        return MockBloodPressureAdapter()
+        return MockBloodPressureAdapter(interval=settings.mock_interval)
+    if adapter_spec == "mock-bp-backlog":
+        return MockBloodPressureAdapter(
+            BloodPressureEmissionMode.BACKLOG, interval=settings.mock_interval
+        )
     if adapter_spec == "miband10":
         return MiBand10Adapter(device_name=settings.device_name, on_state_change=on_state_change)
     if adapter_spec == "bp":
@@ -199,13 +206,13 @@ def _resolve_adapter(
             device_name=settings.device_name, on_state_change=on_state_change
         )
     if adapter_spec == "mock-spo2":
-        return MockOximeterAdapter()
+        return MockOximeterAdapter(interval=settings.mock_interval)
     if adapter_spec == "temp":
         return HealthThermometerBleAdapter(
             device_name=settings.device_name, tz=tz, on_state_change=on_state_change
         )
     if adapter_spec == "mock-temp":
-        return MockThermometerAdapter()
+        return MockThermometerAdapter(interval=settings.mock_interval)
     if adapter_spec == "weight":
         return WeightScaleBleAdapter(
             device_name=settings.device_name,
@@ -214,12 +221,12 @@ def _resolve_adapter(
             device_user_id=settings.device_user_id,
         )
     if adapter_spec == "mock-weight":
-        return MockWeightAdapter()
+        return MockWeightAdapter(interval=settings.mock_interval)
 
     if "." not in adapter_spec:
         raise ValueError(
-            f"Unknown adapter '{adapter_spec}'. Use 'mock', 'mock-bp', 'mock-spo2', "
-            "'mock-temp', 'mock-weight', 'miband10', 'bp', 'spo2', 'temp', 'weight', "
+            f"Unknown adapter '{adapter_spec}'. Use 'mock', 'mock-bp', 'mock-bp-backlog', "
+            "'mock-spo2', 'mock-temp', 'mock-weight', 'miband10', 'bp', 'spo2', 'temp', 'weight', "
             "or a fully qualified 'package.module.ClassName'."
         )
 
@@ -506,8 +513,8 @@ def main() -> None:
         "--adapter",
         default=None,
         help=(
-            "Device adapter: 'mock', 'mock-bp', 'mock-spo2', 'mock-temp', "
-            "'mock-weight', 'miband10', 'bp', 'spo2', 'temp', 'weight', or a "
+            "Device adapter: 'mock', 'mock-bp', 'mock-bp-backlog', 'mock-spo2', "
+            "'mock-temp', 'mock-weight', 'miband10', 'bp', 'spo2', 'temp', 'weight', or a "
             "fully qualified 'package.module.ClassName' (default: the configured "
             "adapter, 'mock' unless set)."
         ),

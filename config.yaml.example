@@ -46,8 +46,8 @@
 # device_name:           # optional BLE name filter: part of the advertised name, any case (omit for first match)
 # device_user_id:        # multi-user cuff/scale: the device user (0-254) to record; others are rejected
 
-# Mock adapter (--adapter mock): seconds between simulated readings. The rhythm
-# (normal, bradycardia, tachycardia, AF) is chosen with buttons on the dashboard.
+# Mock adapters (--adapter mock, mock-bp, ...): seconds between simulated readings.
+# The heart rhythm (normal, bradycardia, tachycardia, AF) is chosen on the dashboard.
 # mock_interval: 1.0
 
 # Device-timestamp interpretation.

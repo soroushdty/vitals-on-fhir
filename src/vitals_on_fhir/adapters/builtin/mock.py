@@ -287,6 +287,16 @@ _IMPLAUSIBLE_SYSTOLIC = 300.0  # mmHg, above the default upper bound
 _IMPLAUSIBLE_DIASTOLIC = 200.0  # mmHg, above the default upper bound
 _STORE_AND_FORWARD_DELAY = 300.0  # seconds in the past for the buffered-reading mode
 
+# BACKLOG mode: the readings a cuff stored while out of range, as (how long
+# before connecting, systolic, diastolic), in the order it sends them: newest
+# first, then out of order, and the oldest sent a second time.
+_BACKLOG: tuple[tuple[timedelta, float, float], ...] = (
+    (timedelta(hours=2), 131.0, 85.0),
+    (timedelta(days=1, hours=1), 124.0, 81.0),
+    (timedelta(hours=14), 128.0, 83.0),
+    (timedelta(days=1, hours=1), 124.0, 81.0),  # an exact re-send
+)
+
 
 class BloodPressureEmissionMode(enum.Enum):
     """Controls the kind of reading ``MockBloodPressureAdapter`` emits.
@@ -296,12 +306,16 @@ class BloodPressureEmissionMode(enum.Enum):
     - ``IMPLAUSIBLE_DIASTOLIC`` — diastolic above the plausible upper bound.
     - ``STORE_AND_FORWARD`` — a valid reading whose ``effective`` time is in the
       past, so ``effective`` differs from the processing (``issued``) time.
+    - ``BACKLOG`` — a cuff reconnecting with the readings it stored: first a burst
+      of past readings (newest first, then out of order, one sent twice), then
+      valid live readings. The CLI selects it as ``mock-bp-backlog``.
     """
 
     VALID = "valid"
     IMPLAUSIBLE_SYSTOLIC = "implausible_systolic"
     IMPLAUSIBLE_DIASTOLIC = "implausible_diastolic"
     STORE_AND_FORWARD = "store_and_forward"
+    BACKLOG = "backlog"
 
 
 class MockBloodPressureAdapter(DeviceAdapter):
@@ -367,15 +381,40 @@ class MockBloodPressureAdapter(DeviceAdapter):
 
         Each reading carries a timezone-aware ``effective`` timestamp. Yields
         until ``count`` readings have been produced, or indefinitely while
-        connected when ``count`` is ``None``.
+        connected when ``count`` is ``None``. In ``BACKLOG`` mode the stored
+        readings come first, without waiting between them, and count towards
+        ``count``.
         """
+        backlog = (
+            self._backlog_readings()
+            if self._emission_mode == BloodPressureEmissionMode.BACKLOG
+            else []
+        )
         emitted = 0
         while self._state == ConnectionState.CONNECTED:
             if self._count is not None and emitted >= self._count:
                 return
+            if backlog:
+                yield backlog.pop(0)
+                emitted += 1
+                await asyncio.sleep(0)
+                continue
             yield self._make_reading()
             emitted += 1
             await asyncio.sleep(self._interval)
+
+    def _backlog_readings(self) -> list[BloodPressure]:
+        """The stored readings, timed back from now on whole minutes, as a cuff's clock shows."""
+        connected = datetime.now(UTC).replace(second=0, microsecond=0)
+        return [
+            BloodPressure(
+                effective=connected - before,
+                device_id=self._device_id(),
+                systolic=systolic,
+                diastolic=diastolic,
+            )
+            for before, systolic, diastolic in _BACKLOG
+        ]
 
     def _make_reading(self) -> BloodPressure:
         """Build a single ``BloodPressure`` reading for the configured emission mode."""
