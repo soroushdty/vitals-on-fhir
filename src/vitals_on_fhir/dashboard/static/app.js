@@ -29,8 +29,8 @@
  *
  * A fourth, { "type": "reading_counts", "counts": { "kept", "rejected",
  * "failed", "since" } }, says how many readings were kept and how many each
- * validator rejected (#80). It holds counts only, never a value; the line under
- * the connection status shows it.
+ * validator rejected (#80). It holds counts only, never a value; the status
+ * line shows the totals and opens into one line per reason.
  *
  * Streaming readings are also drawn as a live strip chart (plain SVG, no libraries): a
  * fixed time scale with a gridline every 10 seconds, counted from the first
@@ -46,8 +46,8 @@
  * screen. The token is never stored.
  *
  * Every Observation is also shown as JSON in the FHIR resources card, and the
- * Device it references is read from GET /fhir/Device/{id} and summarised under
- * the reading.
+ * Device it references is read from GET /fhir/Device/{id} and summarised in
+ * the sidebar and the top bar.
  */
 
 (function () {
@@ -79,12 +79,14 @@
   // How each vital sign this project emits (vitals/builtin/) is shown, by the
   // Observation's LOINC code. *continuous*: the device streams readings, so
   // they are charted and a silence is worth a note; the others send one
-  // reading per measurement. *chart*: the value axis is rounded to *step*, at
+  // reading per measurement. *tone* picks the vital's colour in style.css
+  // (data-tone). *chart*: the value axis is rounded to *step*, at
   // least *minSpan* tall, and never above *max*.
   var VITALS = {
     "8867-4": {
       name: "Heart rate",
       unit: "beats per minute",
+      tone: "hr",
       axisUnit: "bpm",
       decimals: 0,
       continuous: true,
@@ -94,17 +96,19 @@
     "59408-5": {
       name: "Oxygen saturation",
       unit: "%",
+      tone: "spo2",
       axisUnit: "%",
       decimals: 0,
       continuous: true,
       chart: { step: 5, minSpan: 20, max: 100, empty: [80, 100] },
       silenceHint: "The sensor may be off the finger, or readings are being rejected.",
     },
-    "8310-5": { name: "Body temperature", unit: "°C", decimals: 1 },
-    "29463-7": { name: "Body weight", unit: "kg", decimals: 1 },
+    "8310-5": { name: "Body temperature", unit: "°C", decimals: 1, tone: "temp" },
+    "29463-7": { name: "Body weight", unit: "kg", decimals: 1, tone: "weight" },
     "85354-9": {
       name: "Blood pressure",
       unit: "mmHg",
+      tone: "bp",
       decimals: 0,
       components: ["8480-6", "8462-4"], // systolic / diastolic
     },
@@ -146,13 +150,18 @@
     els.demoNote = document.getElementById("demo-note");
     els.tokenInput = document.getElementById("token-input");
     els.connectButton = document.getElementById("connect-button");
-    els.readingVital = document.getElementById("reading-vital");
+    els.readingCard = document.getElementById("reading-card");
+    els.readingVital = document.getElementById("reading-vital-name");
     els.readingValue = document.getElementById("reading-value");
     els.readingUnit = document.getElementById("reading-unit");
     els.readingTimestamp = document.getElementById("reading-timestamp");
     els.reading = document.querySelector(".reading");
     els.connectionStatus = document.getElementById("connection-status");
+    els.statusCard = document.getElementById("status-card");
+    els.statusToggle = document.getElementById("status-toggle");
+    els.statusCounts = document.getElementById("status-counts");
     els.chartCard = document.getElementById("chart-card");
+    els.chartStats = document.getElementById("chart-stats");
     els.chartHeading = document.getElementById("chart-heading");
     els.chart = document.getElementById("vital-chart");
     els.chartLatest = document.getElementById("chart-latest");
@@ -168,6 +177,9 @@
     els.connectionReason = document.getElementById("connection-reason");
     els.readingCounts = document.getElementById("reading-counts");
     els.deviceProps = document.getElementById("device-props");
+    els.deviceSection = document.getElementById("device-section");
+    els.deviceChip = document.getElementById("device-chip");
+    els.deviceChipName = document.getElementById("device-chip-name");
     els.homeView = document.getElementById("home-view");
     els.appView = document.getElementById("app-view");
     els.homeButton = document.getElementById("home-button");
@@ -180,14 +192,21 @@
     els.fhirRecent = document.getElementById("fhir-recent");
   }
 
+  // The status line's text; *kind* colours its dot (connected, down, or neither).
   function setStatus(text, kind) {
     els.connectionStatus.textContent = text;
-    els.connectionStatus.classList.remove("is-connected", "is-down");
+    els.statusCard.classList.remove("is-connected", "is-down");
     if (kind === "connected") {
-      els.connectionStatus.classList.add("is-connected");
+      els.statusCard.classList.add("is-connected");
     } else if (kind === "down") {
-      els.connectionStatus.classList.add("is-down");
+      els.statusCard.classList.add("is-down");
     }
+  }
+
+  // Open or close the counts under the status line.
+  function setCountsOpen(open) {
+    els.statusToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    els.readingCounts.hidden = !open;
   }
 
   // Stop presenting live values: dim the last reading (FR-6).
@@ -351,6 +370,10 @@
         plot.appendChild(tick);
       }
 
+      // The average of the readings kept, dashed across the strip.
+      var avgY = y(average(history)).toFixed(1);
+      plot.appendChild(svgEl("line", { class: "avg", x1: 0, x2: width, y1: avgY, y2: avgY }));
+
       // The line, broken wherever readings stopped for a while.
       var d = history
         .map(function (p, idx) {
@@ -372,6 +395,14 @@
     updateStats();
   }
 
+  // Mean value of *points* ([{ t, v }], at least one).
+  function average(points) {
+    var sum = points.reduce(function (total, p) {
+      return total + p.v;
+    }, 0);
+    return sum / points.length;
+  }
+
   function updateStats() {
     if (history.length === 0) {
       els.statMin.textContent = els.statAvg.textContent = els.statMax.textContent = "—";
@@ -380,11 +411,8 @@
     var values = history.map(function (p) {
       return p.v;
     });
-    var sum = values.reduce(function (a, b) {
-      return a + b;
-    }, 0);
     els.statMin.textContent = String(Math.round(Math.min.apply(null, values)));
-    els.statAvg.textContent = String(Math.round(sum / values.length));
+    els.statAvg.textContent = String(Math.round(average(history)));
     els.statMax.textContent = String(Math.round(Math.max.apply(null, values)));
   }
 
@@ -471,6 +499,7 @@
   // Another vital sign starts a new chart.
   function showChartFor(code, spec) {
     els.chartCard.hidden = !spec.continuous;
+    els.chartStats.hidden = !spec.continuous;
     if (!spec.continuous || code === chartCode) {
       return;
     }
@@ -492,10 +521,11 @@
     noteDeviceReference(resource);
     var vital = vitalFor(resource);
     currentVital = vital.spec;
+    setTone(vital.spec.tone);
     els.readingVital.textContent = vital.spec.name;
     els.readingValue.textContent = readingText(resource, vital.spec);
     els.readingUnit.textContent = vital.spec.unit;
-    els.readingTimestamp.textContent = formatTimestamp(resource.effectiveDateTime);
+    els.readingTimestamp.textContent = "Measured at " + formatTimestamp(resource.effectiveDateTime);
     markLive();
     showChartFor(vital.code, vital.spec);
 
@@ -549,31 +579,65 @@
     }
   }
 
-  // "Readings: 120 kept, 3 rejected (implausible value: 2, duplicate: 1)".
-  // Built as text, never HTML: validator names come from the server.
+  // The colour of the vital sign on screen (style.css, data-tone), or the accent.
+  function setTone(tone) {
+    if (tone) {
+      els.readingCard.setAttribute("data-tone", tone);
+    } else {
+      els.readingCard.removeAttribute("data-tone");
+    }
+  }
+
+  // One line in the counts list: a round icon, a title and a detail.
+  function countItem(level, icon, title, detail) {
+    var item = document.createElement("li");
+    item.className = "notice lv-" + level;
+    var ic = span("ic", icon);
+    ic.setAttribute("aria-hidden", "true");
+    var body = document.createElement("div");
+    var strong = document.createElement("strong");
+    strong.textContent = title;
+    body.appendChild(strong);
+    if (detail) {
+      var p = document.createElement("p");
+      p.textContent = detail;
+      body.appendChild(p);
+    }
+    item.appendChild(ic);
+    item.appendChild(body);
+    return item;
+  }
+
+  // "120 kept · 3 rejected" on the status line, and under it one line for the
+  // kept readings and one per rejection reason ("2 rejected: implausible
+  // value"). Built as text, never HTML: validator names come from the server.
   function handleReadingCounts(counts) {
     if (!counts || typeof counts !== "object") {
       return;
     }
+    var kept = Number(counts.kept) || 0;
     var rejected = counts.rejected || {};
-    var reasons = [];
+    var items = [countItem("ok", "✓", kept + " kept", "Turned into FHIR Observations and served by the API.")];
     var rejectedTotal = 0;
     Object.keys(rejected).forEach(function (name) {
       var count = Number(rejected[name]) || 0;
       rejectedTotal += count;
-      reasons.push((REJECTION_LABELS[name] || name) + ": " + count);
+      items.push(countItem("warn", "!", count + " rejected: " + (REJECTION_LABELS[name] || name)));
     });
     var failed = Number(counts.failed) || 0;
     if (failed > 0) {
       rejectedTotal += failed;
-      reasons.push("could not be converted to FHIR: " + failed);
+      items.push(countItem("err", "×", failed + " could not be converted to FHIR"));
     }
-    var text = "Readings: " + (Number(counts.kept) || 0) + " kept, " + rejectedTotal + " rejected";
-    if (reasons.length) {
-      text += " (" + reasons.join(", ") + ")";
-    }
-    els.readingCounts.textContent = text;
-    els.readingCounts.hidden = false;
+    els.statusCounts.textContent = kept + " kept · " + rejectedTotal + " rejected";
+    els.readingCounts.replaceChildren.apply(els.readingCounts, items);
+  }
+
+  // Forget the counts shown (a new session, or Home).
+  function clearReadingCounts() {
+    els.statusCounts.textContent = "";
+    els.readingCounts.replaceChildren();
+    setCountsOpen(false);
   }
 
   // A new simulated session started: forget everything shown so far.
@@ -587,6 +651,8 @@
     }
     lastReadingAt = null;
     els.chartCard.hidden = true;
+    els.chartStats.hidden = true;
+    setTone(null);
     els.readingVital.textContent = "Waiting for the first reading";
     els.readingValue.textContent = "—";
     els.readingUnit.textContent = "";
@@ -629,17 +695,37 @@
 
   var deviceReference = null;
 
+  // Identifier systems the server writes (fhir/builders.py): a Bluetooth MAC
+  // address under the PHD IG's EUI-48 system, anything else under this
+  // project's namespace with its DeviceInfo key last.
+  var BLUETOOTH_ADDRESS_SYSTEM = "http://hl7.org/fhir/sid/eui-48/bluetooth";
+  var LOCAL_IDENTIFIER_SYSTEM = "https://github.com/soroushdty/vitals-on-fhir/identifier/";
+
   var IDENTIFIER_LABELS = {
     bluetooth_address: "Bluetooth address",
-    profile: "Bluetooth profile",
     mock: "Simulator ID",
   };
 
+  // A short name for an identifier system: a known key's label, a local key in
+  // words, or "Identifier" for any other system (shown in full on hover).
   function identifierLabel(system) {
-    if (IDENTIFIER_LABELS[system]) {
-      return IDENTIFIER_LABELS[system];
+    if (system === BLUETOOTH_ADDRESS_SYSTEM) {
+      return IDENTIFIER_LABELS.bluetooth_address;
     }
-    var words = String(system).replace(/_/g, " ");
+    var text = String(system || "");
+    if (text.indexOf(LOCAL_IDENTIFIER_SYSTEM) !== 0) {
+      return "Identifier";
+    }
+    var key = text.slice(LOCAL_IDENTIFIER_SYSTEM.length);
+    try {
+      key = decodeURIComponent(key);
+    } catch (err) {
+      /* keep it as written */
+    }
+    if (IDENTIFIER_LABELS[key]) {
+      return IDENTIFIER_LABELS[key];
+    }
+    var words = key.replace(/_/g, " ");
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
@@ -650,12 +736,24 @@
     });
   }
 
-  function addDeviceRow(term, detail) {
+  // One row of the device details: the label above its value. *detail* is
+  // text or a node; *title* (optional) is shown on hover.
+  function addDeviceRow(term, detail, className, title) {
     var row = document.createElement("div");
     var dt = document.createElement("dt");
     var dd = document.createElement("dd");
     dt.textContent = term;
-    dd.textContent = detail;
+    if (typeof detail === "string") {
+      dd.textContent = detail;
+    } else {
+      dd.appendChild(detail);
+    }
+    if (className) {
+      dd.className = className;
+    }
+    if (title) {
+      dd.title = title;
+    }
     row.appendChild(dt);
     row.appendChild(dd);
     els.deviceProps.appendChild(row);
@@ -666,17 +764,22 @@
     var names = (device.deviceName || []).map(function (entry) {
       return entry.name;
     });
-    var model = [device.manufacturer, names[0]].filter(Boolean).join(" ");
-    addDeviceRow("Device", model || "Unnamed device");
+    var name = names[0] || "Unnamed device";
+    addDeviceRow("Name", name);
+    if (device.manufacturer) {
+      addDeviceRow("Manufacturer", device.manufacturer);
+    }
     (device.identifier || []).forEach(function (identifier) {
       if (identifier && identifier.value) {
-        addDeviceRow(identifierLabel(identifier.system), identifier.value);
+        addDeviceRow(identifierLabel(identifier.system), identifier.value, "mono", identifier.system);
       }
     });
     if (isSimulated(device)) {
-      addDeviceRow("Data", "Simulated (test data)");
+      addDeviceRow("Data", span("tag-simulated", "Simulated (test data)"));
     }
-    els.deviceProps.hidden = false;
+    els.deviceSection.hidden = false;
+    els.deviceChipName.textContent = name;
+    els.deviceChip.hidden = false;
   }
 
   function refreshDevice() {
@@ -890,7 +993,14 @@
     return quantity && quantity.value !== undefined ? String(quantity.value) : "?";
   }
 
-  // One line per reading: time, what was measured, and its value(s).
+  // The time of day of an ISO 8601 instant, or "" if it does not parse.
+  function formatTime(iso) {
+    var d = new Date(iso || "");
+    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString();
+  }
+
+  // One reading for the recent list: its time, its value(s) with the unit, and
+  // the whole line (time, what was measured, value) for its tooltip.
   function summarize(resource) {
     var name = vitalFor(resource).spec.name;
     var time = resource.effectiveDateTime ? formatTimestamp(resource.effectiveDateTime) : "";
@@ -904,7 +1014,12 @@
       var unit = (resource.component[0].valueQuantity || {}).unit || "";
       value = parts.join("/") + " " + unit;
     }
-    return [time, name, value.trim()].filter(Boolean).join(" · ");
+    value = value.trim();
+    return {
+      time: formatTime(resource.effectiveDateTime),
+      value: value || name,
+      full: [time, name, value].filter(Boolean).join(" · "),
+    };
   }
 
   function renderRecent() {
@@ -915,7 +1030,11 @@
       var button = document.createElement("button");
       button.type = "button";
       button.className = "recent-item";
-      button.textContent = summarize(resource);
+      var summary = summarize(resource);
+      button.title = summary.full;
+      button.setAttribute("aria-label", summary.full);
+      button.appendChild(span("recent-time", summary.time));
+      button.appendChild(span("recent-value", summary.value));
       if (resource === shown) {
         button.setAttribute("aria-current", "true");
       }
@@ -1174,9 +1293,11 @@
     els.connectError.hidden = !message;
   }
 
+  // Show one screen. Home and the device chip belong to the app screen's top bar.
   function showView(view) {
     els.homeView.hidden = view !== "home";
     els.appView.hidden = view !== "app";
+    els.homeButton.hidden = view !== "app";
     window.scrollTo(0, 0);
   }
 
@@ -1209,8 +1330,10 @@
     deviceLive = false;
     deviceReference = null;
     els.deviceProps.replaceChildren();
-    els.deviceProps.hidden = true;
+    els.deviceSection.hidden = true;
+    els.deviceChip.hidden = true;
     els.simCard.hidden = true;
+    clearReadingCounts();
     resetDisplay();
     setStatus("Not connected", null);
     showConnectionReason(null);
@@ -1258,6 +1381,7 @@
     els.tokenInput.disabled = true;
     els.demoNote.hidden = false;
     els.demoBadge.hidden = false;
+    els.deviceChip.classList.add("is-demo");
     els.connectButton.textContent = "I understand — start demo";
   }
 
@@ -1286,6 +1410,9 @@
     });
     els.simSelect.addEventListener("change", showSelectedDescription);
     els.simStart.addEventListener("click", startScenario);
+    els.statusToggle.addEventListener("click", function () {
+      setCountsOpen(els.readingCounts.hidden);
+    });
     els.fhirPause.addEventListener("click", function () {
       setPaused(!viewer.paused);
     });
