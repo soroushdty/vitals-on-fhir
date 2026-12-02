@@ -4,7 +4,8 @@
 Wires the real pieces the way ``cli.py`` does (mock adapter, orchestrator,
 in-memory store, dashboard broadcaster) and starts a new scenario while the
 first is running.  Every Observation stored afterwards, and every one a client
-receives after the ``reset`` message, must belong to the new run.
+receives after the ``reset`` message, must belong to the new run, and the
+reading counts start again from zero (#80).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from vitals_on_fhir.adapters import HeartRateScenarioControl, MockAdapter
 from vitals_on_fhir.cli import _build_orchestrator, _resolve_adapter, _restart_hook
 from vitals_on_fhir.config import Settings
 from vitals_on_fhir.dashboard import DashboardBroadcaster
+from vitals_on_fhir.pipeline import ReadingCounts
 from vitals_on_fhir.store import InMemoryObservationStore
 
 
@@ -53,9 +55,14 @@ def test_starting_a_scenario_clears_store_and_dashboards(
         broadcaster = DashboardBroadcaster()
         client = _FakeSocket()
         await broadcaster.register(client)
+        counts = ReadingCounts(on_change=broadcaster.on_counts)
 
         adapter = _resolve_adapter(
-            "mock", settings, None, broadcaster.on_state_change, _restart_hook(store, broadcaster)
+            "mock",
+            settings,
+            None,
+            broadcaster.on_state_change,
+            _restart_hook(store, broadcaster, counts),
         )
         assert isinstance(adapter, MockAdapter)
         control = HeartRateScenarioControl(adapter)
@@ -66,6 +73,7 @@ def test_starting_a_scenario_clears_store_and_dashboards(
             device_ref="Device/d",
             sinks=[store, broadcaster],
             state_relay=broadcaster.on_state_change,
+            counts=counts,
         )
         task = asyncio.create_task(orchestrator.run())
 
@@ -93,3 +101,9 @@ def test_starting_a_scenario_clears_store_and_dashboards(
     assert before and all(60 <= v <= 100 for v in before)
     assert after and all(v < 60 for v in after)  # no stale old-run reading after the reset
     assert types.count("reset") == 1
+
+    # The counts restart with the run: zero straight after the reset, then one
+    # more for each reading kept, in step with the Observations sent after it.
+    counts_after = [m["counts"] for m in messages[reset_at + 1 :] if m["type"] == "reading_counts"]
+    assert counts_after[0] == {**counts_after[0], "kept": 0, "rejected": {}, "failed": 0}
+    assert counts_after[-1]["kept"] == len(after)

@@ -16,6 +16,14 @@ from pathlib import Path
 
 import pytest
 
+from vitals_on_fhir.validation import (
+    ComponentRangeValidator,
+    DeviceStatusValidator,
+    DeviceUserValidator,
+    DuplicateValidator,
+    PlausibleRangeValidator,
+    SensorContactValidator,
+)
 from vitals_on_fhir.vitals import (
     BloodPressure,
     BodyTemperature,
@@ -250,6 +258,40 @@ def test_connection_reason_is_shown_under_the_status() -> None:
     assert "reading-card" in outline.ancestors["connection-reason"]
     assert "handleConnectionState(envelope.state, envelope.reason)" in script
     assert '"connection-reason"' in script
+
+
+def test_reading_counts_are_shown_under_the_status() -> None:
+    """The ``reading_counts`` message fills a line in the reading card, as text (#80)."""
+    outline = _outline()
+    script = _script()
+
+    assert "reading-card" in outline.ancestors["reading-counts"]
+    assert 'envelope.type === "reading_counts"' in script
+    assert "handleReadingCounts(envelope.counts)" in script
+    handler = script[script.index("function handleReadingCounts") :]
+    handler = handler[: handler.index("\n  }\n")]
+    assert "textContent" in handler
+    assert "innerHTML" not in handler  # validator names come from the server
+
+
+@pytest.mark.parametrize(
+    "validator",
+    [
+        PlausibleRangeValidator,
+        ComponentRangeValidator,
+        SensorContactValidator,
+        DeviceStatusValidator,
+        DeviceUserValidator,
+        DuplicateValidator,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_every_shipped_validator_has_a_rejection_label(validator: type) -> None:
+    """Each shipped validator's rejections are named in words, not by its internal name."""
+    script = _script()
+    labels = script[script.index("var REJECTION_LABELS = {") :]
+    labels = labels[: labels.index("};")]
+    assert f"    {validator.name}: " in labels
 
 
 # --- Every vital sign, not just heart rate (#51) --------------------------------

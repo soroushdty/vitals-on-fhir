@@ -21,6 +21,7 @@ from vitals_on_fhir.adapters.base import DeviceAdapter
 from vitals_on_fhir.fhir import mark_simulated
 from vitals_on_fhir.fhir.base import MapperRegistry
 from vitals_on_fhir.pipeline.base import ObservationSink
+from vitals_on_fhir.pipeline.counts import ReadingCounts
 from vitals_on_fhir.validation.base import ValidatorChain
 
 if TYPE_CHECKING:
@@ -55,6 +56,8 @@ class Orchestrator:
             change can surface to the dashboard. Passed in by ``cli.py`` as a
             plain callable (never a ``dashboard`` reference) to honour the
             dependency-direction rules.
+        counts: Optional :class:`ReadingCounts` told the outcome of every
+            reading: kept, rejected by a named validator, or failed to build.
     """
 
     def __init__(
@@ -67,6 +70,7 @@ class Orchestrator:
         patient_ref: str,
         device_ref: str,
         state_relay: StateCallback | None = None,
+        counts: ReadingCounts | None = None,
     ) -> None:
         self._adapter = adapter
         self._validator_chain = validator_chain
@@ -75,6 +79,7 @@ class Orchestrator:
         self._patient_ref = patient_ref
         self._device_ref = device_ref
         self._state_relay = state_relay
+        self._counts = counts
 
     async def run(self) -> None:
         """Start the pipeline and run until the adapter is exhausted or disconnected.
@@ -86,7 +91,8 @@ class Orchestrator:
         registry resolves for the reading's type, labelled as test data when the
         adapter's device is simulated, and fanned out to every registered sink. A
         failing sink is caught and logged so the remaining sinks still receive
-        the Observation.
+        the Observation. With *counts*, every reading's outcome is counted
+        (rejections by validator name; never a value).
 
         Any exception raised while constructing the Observation (e.g. a pydantic
         ``ValidationError``) is caught and the reading is skipped. These failures
@@ -108,6 +114,8 @@ class Orchestrator:
                     result.validator_name,
                     result.reason,
                 )
+                if self._counts is not None:
+                    await self._counts.count_rejected(result.validator_name)
                 continue
 
             try:
@@ -126,7 +134,12 @@ class Orchestrator:
                     type(vital).__name__,
                     exc,
                 )
+                if self._counts is not None:
+                    await self._counts.count_failed()
                 continue
+
+            if self._counts is not None:
+                await self._counts.count_kept()
 
             for sink in self._sinks:
                 try:

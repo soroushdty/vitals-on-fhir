@@ -55,7 +55,7 @@ With no `VOF_API_TOKEN` set, the service starts in **demo mode**: it runs the mo
 
 ### Using the dashboard
 
-Once the service is running, open **`http://127.0.0.1:8000/`** in a browser. The start page shows the safety and scope notes and asks for your `VOF_API_TOKEN` (in demo mode there is no token field). Press **I understand — connect**: the token is checked, and you'll see the latest reading (which vital sign, its value and unit, blood pressure as systolic/diastolic), the observation timestamp, the device it came from, and the connection status update in real time. Heart rate and SpO2, which stream, also get a live chart with the lowest, average and highest values, and a note if no valid reading arrives for a few seconds. A cuff, thermometer or scale sends one reading per measurement, so its reading stays on screen until the next one. **Home** disconnects and returns to the start page, for example to use a different token. The token is not stored, so a reload asks for it again. The **Light / Dark** switch at the top right picks the colour theme (it follows your system setting until you choose, and remembers the choice in this browser), and **GitHub ↗** opens this repository.
+Once the service is running, open **`http://127.0.0.1:8000/`** in a browser. The start page shows the safety and scope notes and asks for your `VOF_API_TOKEN` (in demo mode there is no token field). Press **I understand — connect**: the token is checked, and you'll see the latest reading (which vital sign, its value and unit, blood pressure as systolic/diastolic), the observation timestamp, the device it came from, and the connection status update in real time, with how many readings were kept and how many were rejected and why (for example *no sensor contact* or *duplicate*). Heart rate and SpO2, which stream, also get a live chart with the lowest, average and highest values, and a note if no valid reading arrives for a few seconds. A cuff, thermometer or scale sends one reading per measurement, so its reading stays on screen until the next one. **Home** disconnects and returns to the start page, for example to use a different token. The token is not stored, so a reload asks for it again. The **Light / Dark** switch at the top right picks the colour theme (it follows your system setting until you choose, and remembers the choice in this browser), and **GitHub ↗** opens this repository.
 
 The **FHIR resources** card, beside the readings on a wide screen, shows each reading as the FHIR Observation the server produced, with the values that changed since the previous reading highlighted. **Pause** holds the current resource while readings keep arriving, **Recent readings** lists the last 20, and selecting a `Patient/…` or `Device/…` reference opens that resource from the FHIR API.
 
@@ -96,7 +96,7 @@ curl -H "Authorization: Bearer $VOF_API_TOKEN" \
   "http://localhost:8000/fhir/Observation?code=http://loinc.org|8867-4&_sort=-date&_count=10"
 ```
 
-See [docs/fhir-api.md](docs/fhir-api.md) for the full endpoint reference and an example Observation.
+See [docs/fhir-api.md](docs/fhir-api.md) for the full endpoint reference and an example Observation. `GET /reading-counts` (plain JSON, token required) says how many readings were kept and how many each check rejected.
 
 ## Configuration
 

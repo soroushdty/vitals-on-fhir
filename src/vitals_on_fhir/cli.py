@@ -75,7 +75,7 @@ from vitals_on_fhir.api.app import BroadcasterLike
 from vitals_on_fhir.config import DEFAULT_CONFIG_PATH, Settings, resolve_timezone
 from vitals_on_fhir.dashboard import DashboardBroadcaster
 from vitals_on_fhir.fhir import build_device, build_patient, default_mapper_registry
-from vitals_on_fhir.pipeline import ObservationSink, Orchestrator
+from vitals_on_fhir.pipeline import ObservationSink, Orchestrator, ReadingCounts
 from vitals_on_fhir.store import InMemoryObservationStore
 from vitals_on_fhir.validation import (
     ComponentRangeValidator,
@@ -309,17 +309,22 @@ def _warn_demo_mode(host: str) -> None:
 
 
 def _restart_hook(
-    store: InMemoryObservationStore, broadcaster: DashboardBroadcaster
+    store: InMemoryObservationStore,
+    broadcaster: DashboardBroadcaster,
+    counts: ReadingCounts | None = None,
 ) -> Callable[[], Awaitable[None]]:
     """Return the coroutine that wipes a finished simulated run.
 
-    Empties the Observation store (so the FHIR API shows only the new run) and
-    tells every open dashboard to clear its chart and readings.
+    Empties the Observation store (so the FHIR API shows only the new run),
+    tells every open dashboard to clear its chart and readings, and sets the
+    reading counts back to zero.
     """
 
     async def restart() -> None:
         await store.clear()
         await broadcaster.reset()
+        if counts is not None:
+            await counts.clear()
 
     return restart
 
@@ -332,6 +337,7 @@ def _build_orchestrator(
     device_ref: str,
     sinks: list[ObservationSink],
     state_relay: StateCallback,
+    counts: ReadingCounts | None = None,
 ) -> Orchestrator:
     """Assemble the validator chain and construct the orchestrator.
 
@@ -342,6 +348,7 @@ def _build_orchestrator(
         device_ref: The ``Device/<id>`` reference for produced Observations.
         sinks: The ordered list of observation sinks (store + broadcaster).
         state_relay: The coroutine invoked on connection-state changes.
+        counts: Where the outcome of every reading is counted (#80).
 
     Returns:
         A wired :class:`~vitals_on_fhir.pipeline.Orchestrator`.
@@ -374,6 +381,7 @@ def _build_orchestrator(
         patient_ref=patient_ref,
         device_ref=device_ref,
         state_relay=state_relay,
+        counts=counts,
     )
 
 
@@ -397,6 +405,9 @@ async def _run(settings: Settings, adapter_spec: str, authenticator: Authenticat
     tz = resolve_timezone(settings.timezone)
     broadcaster = DashboardBroadcaster()
     store = InMemoryObservationStore(settings.store_max)
+    # How many readings were kept, rejected and failed (#80): pushed to the
+    # dashboard on every change and served at GET /reading-counts.
+    counts = ReadingCounts(on_change=broadcaster.on_counts)
     # Adapters report every connection-state change (a dropout, the automatic
     # reconnect) through ``on_state_change`` so the dashboard can show it; the
     # mock also clears the previous run through ``on_restart``.
@@ -405,7 +416,7 @@ async def _run(settings: Settings, adapter_spec: str, authenticator: Authenticat
         settings,
         tz,
         broadcaster.on_state_change,
-        _restart_hook(store, broadcaster),
+        _restart_hook(store, broadcaster, counts),
     )
 
     device = build_device(adapter.device_info)
@@ -421,6 +432,7 @@ async def _run(settings: Settings, adapter_spec: str, authenticator: Authenticat
         device_ref=device_ref,
         sinks=sinks,
         state_relay=broadcaster.on_state_change,
+        counts=counts,
     )
 
     app = create_app(
@@ -437,6 +449,7 @@ async def _run(settings: Settings, adapter_spec: str, authenticator: Authenticat
         # stable, so ``device_ref`` above stays valid.
         device=lambda: build_device(adapter.device_info),
         static_dir=_STATIC_DIR,
+        reading_counts=counts.snapshot,
         # Only the simulated heart-rate device has scenarios to switch between.
         scenario_control=(
             HeartRateScenarioControl(adapter) if isinstance(adapter, MockAdapter) else None

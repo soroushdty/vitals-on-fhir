@@ -30,7 +30,7 @@ from datetime import UTC, tzinfo
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
@@ -39,7 +39,7 @@ from vitals_on_fhir.api.auth import Authenticator
 from vitals_on_fhir.store import ObservationStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from fhir.resources.R4B.device import Device
     from fhir.resources.R4B.patient import Patient
@@ -82,6 +82,7 @@ def create_app(
     static_dir: str | Path | None = None,
     scenario_control: mock_control.ScenarioControl | None = None,
     search_timezone: tzinfo | None = UTC,
+    reading_counts: Callable[[], Mapping[str, object]] | None = None,
 ) -> FastAPI:
     """Construct and return the configured FastAPI application.
 
@@ -129,6 +130,10 @@ def create_app(
             they do not exist.
         search_timezone: The zone of a FHIR ``date`` search value without a
             UTC offset; ``None`` for the host's local zone.
+        reading_counts: Zero-argument callable returning the pipeline's reading
+            counts (``ReadingCounts.snapshot``, passed as a plain callable so
+            ``api`` never imports ``pipeline``). When given, the token-protected
+            ``GET /reading-counts`` is registered.
 
     Returns:
         A fully configured :class:`fastapi.FastAPI` instance ready for uvicorn.
@@ -158,6 +163,8 @@ def create_app(
     if scenario_control is not None:
         app.include_router(mock_control.build_router(scenario_control))
 
+    if reading_counts is not None:
+        _register_reading_counts(app, reading_counts)
     _register_status(app, authenticator=authenticator)
     _register_websocket(app, authenticator=authenticator, broadcaster=broadcaster)
 
@@ -183,6 +190,25 @@ def _register_status(app: FastAPI, *, authenticator: Authenticator) -> None:
     async def status() -> dict[str, bool]:
         """Report whether API and dashboard requests need a token."""
         return {"auth_required": authenticator.requires_credentials}
+
+
+def _register_reading_counts(app: FastAPI, counts: Callable[[], Mapping[str, object]]) -> None:
+    """Register ``GET /reading-counts``, which requires the token like the FHIR API.
+
+    Returns how many readings were kept, rejected (by validator name) and failed
+    to build since startup or the last simulated restart (#80). Counts only,
+    never a measurement value; still not public, because how often a person's
+    readings were rejected is about that person.
+
+    Args:
+        app: The FastAPI app to register the endpoint on.
+        counts: Returns the current counts snapshot.
+    """
+
+    @app.get("/reading-counts", dependencies=[Depends(routes.require_token)])
+    async def reading_counts() -> dict[str, object]:
+        """Return the reading counts."""
+        return dict(counts())
 
 
 def _register_websocket(

@@ -75,3 +75,23 @@ curl -H "Authorization: Bearer $VOF_API_TOKEN" \
 | `_count` | Page size. `Bundle.total` still counts every match |
 
 An invalid `date` returns 400 with an `OperationOutcome` (`invalid`), and so do the prefixes `ne`, `sa`, `eb` and `ap` (`not-supported`). Other search parameters are ignored. In a URL, write the `+` of a UTC offset as `%2B` (an unencoded `+` is also accepted).
+
+## Reading counts
+
+`GET /reading-counts` (plain JSON, not FHIR) says how many readings the service kept, and how many it rejected and why, since startup or since a simulated scenario was last started (#80). It needs the token, like the FHIR API (in demo mode, no token):
+
+```json
+{
+  "kept": 112,
+  "rejected": {"duplicate": 1, "plausible_range": 2, "sensor_contact": 9},
+  "failed": 0,
+  "since": "2026-10-07T14:30:00+00:00"
+}
+```
+
+- `kept`: readings that became an Observation.
+- `rejected`: readings each validator turned away, by its name. A validator that has rejected nothing is not listed. The shipped ones are `plausible_range` and `component_range` (a value no living person could have), `sensor_contact` (the sensor was not on the skin), `device_status` (the device flagged the measurement, [ADR-0005](adr-0005-honour-device-reported-measurement-status.md)), `device_user` (another user of a shared cuff or scale, [ADR-0004](adr-0004-attribute-multi-user-device-readings.md)) and `duplicate` (a reading already received).
+- `failed`: readings that passed every check but could not be built into an Observation (an error, logged).
+- `since`: when counting started, in UTC.
+
+Every reading the adapter passed on is in exactly one of these; a payload too malformed to read as a reading is dropped by the adapter before it is counted. Only counts are kept, never a value or the text of a rejection. The dashboard shows the same counts under the connection status.

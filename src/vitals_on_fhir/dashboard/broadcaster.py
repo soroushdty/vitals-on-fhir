@@ -14,6 +14,9 @@ Two WebSocket message envelopes are emitted (see design §10 / Data Models):
   the device is not connected yet) while an adapter keeps retrying
 - ``{"type": "reset"}`` — a new simulated session started; clients drop
   everything they have shown so far.
+- ``{"type": "reading_counts", "counts": {...}}`` — how many readings were
+  kept, rejected (by validator name) and failed to build (#80); counts only,
+  never a value.
 
 The ``resource`` payload is the exact FHIR JSON produced by
 ``Observation.model_dump_json()``; the dashboard never receives a non-FHIR
@@ -32,6 +35,7 @@ import asyncio
 import enum
 import json
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from vitals_on_fhir.pipeline.base import ObservationSink
@@ -116,6 +120,7 @@ class DashboardBroadcaster(ObservationSink):
         self._lock = asyncio.Lock()
         self._last_state: str | None = None
         self._last_reason: str | None = None
+        self._last_counts: str | None = None
 
     async def register(self, websocket: WebSocketLike) -> None:
         """Add an already-authenticated *websocket* to the active set.
@@ -125,7 +130,8 @@ class DashboardBroadcaster(ObservationSink):
         adapter has already reported a connection state, it is sent to this
         socket straight away, so a client that connects after the device
         (e.g. the mock adapter, which "connects" at startup) still shows the
-        right status instead of waiting for the next change.
+        right status instead of waiting for the next change. The latest
+        reading counts follow, for the same reason.
 
         Args:
             websocket: A connected, authenticated WebSocket-like object.
@@ -134,13 +140,17 @@ class DashboardBroadcaster(ObservationSink):
             self._connections.add(websocket)
             last_state = self._last_state
             last_reason = self._last_reason
+            last_counts = self._last_counts
         logger.info("Dashboard client registered; active clients: %d", len(self._connections))
-        if last_state is not None:
-            try:
-                await websocket.send_text(_state_envelope(last_state, last_reason))
-            except Exception:
-                logger.info("Dropping dashboard client after send failure", exc_info=True)
-                await self.unregister(websocket)
+        catch_up = [] if last_state is None else [_state_envelope(last_state, last_reason)]
+        if last_counts is not None:
+            catch_up.append(last_counts)
+        try:
+            for message in catch_up:
+                await websocket.send_text(message)
+        except Exception:
+            logger.info("Dropping dashboard client after send failure", exc_info=True)
+            await self.unregister(websocket)
 
     async def unregister(self, websocket: WebSocketLike) -> None:
         """Remove *websocket* from the active set if present.
@@ -191,6 +201,18 @@ class DashboardBroadcaster(ObservationSink):
         self._last_state = _state_value(state)
         self._last_reason = reason
         await self._broadcast(_state_envelope(self._last_state, reason))
+
+    async def on_counts(self, counts: Mapping[str, object]) -> None:
+        """Push a ``reading_counts`` envelope to all clients, and keep it for later ones.
+
+        Given each new snapshot of the pipeline's reading counts (#80). They hold
+        counts and validator names only, never a measurement value. Never raises.
+
+        Args:
+            counts: The snapshot, as ``ReadingCounts.snapshot()`` returns it.
+        """
+        self._last_counts = json.dumps({"type": "reading_counts", "counts": counts})
+        await self._broadcast(self._last_counts)
 
     async def reset(self) -> None:
         """Tell every client to clear what it is showing and start afresh.
