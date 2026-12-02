@@ -22,6 +22,12 @@ fail() {
     exit 1
 }
 
+# Host networking: whatever already answers on the port would be checked instead.
+if curl -s -o /dev/null -m 2 "$base/"; then
+    echo "FAIL: something already answers at $base/; pass a free PORT" >&2
+    exit 1
+fi
+
 docker run -d --name "$name" --network host -e "VOF_PORT=${port}" "$image" >/dev/null
 
 for _ in $(seq 1 30); do
@@ -34,6 +40,26 @@ echo "ok: dashboard answers at $base/"
 curl -fsS "$base/fhir/Observation" | grep -q '"resourceType":"Bundle"' \
     || fail "/fhir/Observation did not return a Bundle"
 echo "ok: /fhir/Observation returns a Bundle"
+
+# The dashboard in the image is the one in this checkout: every file under
+# dashboard/static is served, byte for byte, and the font and logos with their
+# media types (the image has no /etc/mime.types).
+static="$(cd "$(dirname "$0")/.." && pwd)/src/vitals_on_fhir/dashboard/static"
+tmp=$(mktemp)
+trap 'cleanup; rm -f "$tmp"' EXIT
+count=0
+while IFS= read -r -d '' file; do
+    rel=${file#"$static"/}
+    type=$(curl -fsS -o "$tmp" -w '%{content_type}' "$base/$rel") || fail "/$rel was not served"
+    cmp -s "$tmp" "$file" || fail "/$rel differs from $rel in this checkout"
+    case "$rel" in
+        *.woff2) [ "$type" = "font/woff2" ] || fail "/$rel served as $type, not font/woff2" ;;
+        *.webp) [ "$type" = "image/webp" ] || fail "/$rel served as $type, not image/webp" ;;
+    esac
+    count=$((count + 1))
+done < <(find "$static" -type f -print0)
+[ "$count" -gt 0 ] || fail "no dashboard files found under $static"
+echo "ok: all $count dashboard files are served as in this checkout"
 
 [ "$(docker inspect -f '{{.Config.User}}' "$name")" = "65534:65534" ] \
     || fail "the image does not run as nobody (65534:65534)"

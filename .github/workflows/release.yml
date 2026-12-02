@@ -3,12 +3,14 @@ name: Release
 
 # Pushing a tag vX.Y.Z (or X.Y.Z) publishes the container image to
 # ghcr.io/soroushdty/vitals-on-fhir (linux/amd64 and linux/arm64) and creates
-# a GitHub Release, or adds the image to the Release if one was already made
-# for the tag (for example from the Releases page). The tag must match the
-# version in pyproject.toml.
+# a GitHub Release carrying the Linux packages (.deb, .rpm, AppImage, tarball;
+# x86_64 and aarch64). If a Release was already made for the tag (for example
+# on the Releases page), the packages and notes are added to it instead. The
+# tag must match the version in pyproject.toml.
 #
 # Running the workflow by hand (Actions > Release > Run workflow) is a dry
-# run: it builds and tests both architectures and publishes nothing.
+# run: it builds and tests everything and publishes nothing; the packages are
+# kept as the run's artifacts.
 on:
   push:
     tags: ["v*.*.*", "[0-9]*.*.*"]
@@ -21,14 +23,10 @@ env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
-  image:
+  version:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # create the GitHub Release
-      packages: write # push to ghcr.io
     steps:
       - uses: actions/checkout@v4
-
       - name: Check the tag matches the version in pyproject.toml
         if: github.event_name == 'push'
         run: |
@@ -37,6 +35,37 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml version $version (expected v$version or $version)"
             exit 1
           fi
+
+  # Linux packages (docs/linux-packages.md), each built and tested on its own
+  # architecture.
+  linux:
+    needs: version
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vitals-on-fhir-packaging
+          key: linux-packaging-${{ runner.arch }}-${{ hashFiles('packaging/linux/tools.env') }}
+      - run: packaging/linux/build.sh dist/linux
+      - run: packaging/linux/test.sh dist/linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages-${{ runner.arch }}
+          path: dist/linux/*
+          if-no-files-found: error
+
+  image:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write # push to ghcr.io
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
@@ -76,29 +105,52 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
 
-      - name: Create the GitHub Release, or add the image to an existing one
-        if: github.event_name == 'push'
+  release:
+    if: github.event_name == 'push'
+    needs: [image, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-packages-*
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub Release, or add to an existing one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          (cd dist && sha256sum -- * > SHA256SUMS)
           cat > notes.md <<EOF
-          Container image for Linux (amd64, arm64):
+          **Linux packages** (x86_64 and aarch64; glibc 2.28 or later, Python bundled):
+          \`.deb\` for Debian and Ubuntu, \`.rpm\` for Fedora, RHEL and openSUSE,
+          an AppImage, and a \`.tar.gz\` that runs where it is unpacked.
+          See [Linux packages](https://github.com/${{ github.repository }}/blob/$GITHUB_REF_NAME/docs/linux-packages.md).
+
+          **Container image** for Linux (amd64, arm64):
 
           \`\`\`bash
           docker pull $IMAGE:$version
           \`\`\`
 
           See [Run with Docker](https://github.com/${{ github.repository }}/blob/$GITHUB_REF_NAME/docs/docker.md).
+
           Research and education only: not for real patient data.
           EOF
-          if gh release view "$GITHUB_REF_NAME" --json body --jq .body > existing.md 2>/dev/null; then
-            # Made by hand before the tag was pushed: keep its notes, add the image.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --json body --jq .body > existing.md 2>/dev/null; then
+            # Made by hand before the workflow ran: keep its notes, add ours.
             if ! grep -qF "docker pull $IMAGE:$version" existing.md; then
               { cat existing.md; printf '\n\n'; cat notes.md; } > combined.md
-              gh release edit "$GITHUB_REF_NAME" --notes-file combined.md
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                --notes-file combined.md
             fi
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --clobber dist/*
           else
-            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
-              --notes-file notes.md --generate-notes --verify-tag
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes \
+              --verify-tag dist/*
           fi

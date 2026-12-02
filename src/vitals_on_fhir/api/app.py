@@ -26,13 +26,16 @@ Allowed imports: stdlib, ``fastapi``/``starlette``, ``store/``, ``fhir/``,
 from __future__ import annotations
 
 import logging
+import os
 from datetime import UTC, tzinfo
+from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
 from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
+from starlette.types import Scope
 
 from vitals_on_fhir.api import mock_control, routes, settings_control
 from vitals_on_fhir.api.auth import Authenticator
@@ -277,18 +280,37 @@ def _register_websocket(
             await broadcaster.unregister(websocket)
 
 
+# Media types of the dashboard's own files that Python names only from the
+# host's MIME database (/etc/mime.types). Minimal systems, such as the container
+# image, have none, and the font and logos would then be served as
+# application/octet-stream.
+_DASHBOARD_MEDIA_TYPES = {".webp": "image/webp", ".woff2": "font/woff2"}
+
+
 class _RevalidatingStaticFiles(StaticFiles):
     """``StaticFiles`` that makes browsers revalidate on every load.
 
     Without a ``Cache-Control`` header browsers apply heuristic caching and can
     keep showing a stale dashboard after an upgrade without contacting the
     server.  ``no-cache`` still allows a cheap ``304`` via the ETag.
+
+    It also gives the dashboard's font and logos their media types on any
+    host, not only one with a MIME database (``_DASHBOARD_MEDIA_TYPES``).
     """
 
-    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+    def file_response(
+        self,
+        full_path: str | PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
         """Return the file response with ``Cache-Control: no-cache`` added."""
-        response = super().file_response(*args, **kwargs)
+        response = super().file_response(full_path, stat_result, scope, status_code)
         response.headers["Cache-Control"] = "no-cache"
+        media_type = _DASHBOARD_MEDIA_TYPES.get(Path(full_path).suffix.lower())
+        if media_type is not None and response.status_code != 304:
+            response.headers["Content-Type"] = media_type
         return response
 
 

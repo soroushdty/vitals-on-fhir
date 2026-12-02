@@ -94,6 +94,17 @@ Until the band is found, the service keeps looking and says why each attempt fai
 uv run vitals-on-fhir --adapter mypackage.adapters.MyStrapAdapter
 ```
 
+### Install on Linux
+
+Each [release](https://github.com/soroushdty/vitals-on-fhir/releases) has a `.deb` (Debian, Ubuntu), an `.rpm` (Fedora, RHEL, openSUSE), an AppImage and a `.tar.gz`, for x86_64 and aarch64. Each bundles its own Python and needs only glibc 2.28 or later:
+
+```bash
+sudo apt install ./vitals-on-fhir_VERSION-1_amd64.deb      # or: sudo dnf install ./vitals-on-fhir-VERSION-1.x86_64.rpm
+vitals-on-fhir
+```
+
+See [Linux packages](docs/linux-packages.md) for every format, configuration and building them yourself.
+
 ### Run with Docker (Linux)
 
 On a Linux host with Docker, no Python or clone is needed. Simulated data:
@@ -150,7 +161,7 @@ uv run ruff format .           # format
 uv run mypy src                # type check
 ```
 
-- **CI** (GitHub Actions) runs lint, a formatting check (`ruff format --check`), type checks, and the fast test suite on every pull request, and in a separate job validates the [example resources](docs/conformance.md) against US Core with the HL7 FHIR validator. A third job builds the [container image](docs/docker.md) and checks it serves the dashboard and the FHIR API.
+- **CI** (GitHub Actions) runs lint, a formatting check (`ruff format --check`), type checks, and the fast test suite on every pull request, and in a separate job validates the [example resources](docs/conformance.md) against US Core with the HL7 FHIR validator. A third job builds the [container image](docs/docker.md) and checks it serves the dashboard and the FHIR API, and a fourth builds the [Linux packages](docs/linux-packages.md) and installs and runs each in a clean container.
 - **Architecture is enforced by tests**, not just documentation (for example, adapters may not import FHIR code).
 - **`CHANGELOG.md`** records significant changes: implemented specs, public API changes, config changes, and steering updates.
 
@@ -159,6 +170,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works, the
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md) — how it works, extension points, and project structure
+- [docs/linux-packages.md](docs/linux-packages.md) — install the `.deb`, `.rpm`, AppImage or tarball, and build them yourself
 - [docs/docker.md](docs/docker.md) — run the container image on Linux, with simulated data or a real device
 - [docs/fhir-api.md](docs/fhir-api.md) — read-only FHIR API reference and example Observation
 - [docs/conformance.md](docs/conformance.md) — US Core conformance check in CI, pinned validator versions, and example resources

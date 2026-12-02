@@ -75,6 +75,7 @@ vitals-on-fhir/
 ├── Dockerfile                   # Linux container image (docs/docker.md)
 ├── compose.yaml                 # the image with a real device: D-Bus, host network
 ├── .dockerignore                # allowlist: only what the image build needs
+├── packaging/linux/             # .deb, .rpm, AppImage, tarball: build.sh, test.sh (docs/linux-packages.md)
 ├── pyproject.toml
 └── .kiro/
     └── steering/
