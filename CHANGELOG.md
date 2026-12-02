@@ -5,6 +5,19 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — PGHD guidance: status and non-goals (#10)
+
+`docs/standards-and-related-work.md` now cites the two papers behind the gap
+analysis in #10 and says where each recommendation stands. Alert triggers and
+staff training are recorded as deliberate non-goals.
+
+- Added: "Guidance on bringing PGHD into the EHR" and its References in
+  `docs/standards-and-related-work.md`
+- Changed: steering `product.md` "Permanently out of scope" names alerts on
+  readings and staff training
+- #10's remaining items are tracked as #79 (heart-rate aggregation), #80
+  (rejection counters) and #81 (device validation evidence)
+
 ## [2026-12-02] — US Core conformance checked in CI
 
 The mappers proved each Observation is well-formed R4, not that it conforms to
