@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Starts vitals-on-fhir with the Python bundled beside this script. It finds
+# the bundle through symlinks (/usr/bin/vitals-on-fhir in the .deb and .rpm),
+# so the bundle can live anywhere.
+#
+# It calls the CLI's main() rather than a console script, which records the
+# absolute path of the interpreter it was installed with.
+# -P: do not put the working directory on the module path, so a file there
+#     (say bleak.py) cannot stand in for a module the service imports.
+# -s: ignore the user's site-packages (~/.local/lib/python3.12).
+# PYTHONPATH is honoured, for a third-party adapter (--adapter pkg.mod.Class).
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/../python/bin/python3" -P -s -c \
+    "from vitals_on_fhir.cli import main; main()" "$@"

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Entry point of the AppImage: the bundle's launcher. The AppImage runtime sets
+# APPDIR to where the image is mounted.
+appdir=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+exec "$appdir/opt/vitals-on-fhir/bin/vitals-on-fhir" "$@"

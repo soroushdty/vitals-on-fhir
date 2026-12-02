@@ -5,6 +5,31 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Linux packages: .deb, .rpm, AppImage, tarball
+
+Installing on Linux without Docker needed Python, uv and a clone. Each
+release now carries the service for x86_64 and aarch64 in four formats, each
+bundling its own CPython, so the only requirement is glibc 2.28 or later.
+
+- Added: `packaging/linux/build.sh`, which bundles CPython 3.12
+  (python-build-standalone, via uv), the dependencies pinned in `uv.lock`
+  (hash-checked, wheels for `manylinux_2_28`) and the project, and packs it as
+  a `.deb` and `.rpm` (nfpm), an AppImage and a `.tar.gz`; tool versions and
+  checksums in `packaging/linux/tools.env`
+- Added: `packaging/linux/test.sh`, which installs each package in a clean
+  container (Debian 10 and 12, Ubuntu 22.04 and 24.04, Rocky Linux 8, Fedora),
+  checks the dashboard and FHIR API answer, and that removal leaves nothing
+- Added: CI job `linux-packages` (x86_64); the release workflow builds and
+  tests both architectures and attaches the packages and `SHA256SUMS` to the
+  GitHub Release, which is now created by its own job after the image's
+- Added: `docs/linux-packages.md`, and "Install on Linux" in the README
+- Added: dependency `tzdata`. On a host without a time-zone database
+  (`/usr/share/zoneinfo`, missing from minimal images such as `ubuntu:24.04`)
+  the service did not start: even the default `VOF_SEARCH_TIMEZONE=UTC` failed
+  as "Invalid timezone setting". Python's `zoneinfo` now falls back to it
+- Changed: steering `tech.md` (CI expectations, Linux packages, releases) and
+  `structure.md` (`packaging/linux/`)
+
 ## [2026-12-02] — Container image for Linux
 
 Running the service needed Python, uv and a clone. A container image now runs

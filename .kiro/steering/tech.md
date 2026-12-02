@@ -120,6 +120,9 @@ Every push and pull request must pass:
 6. `docker` (a separate job) — the container image builds, and
    `tools/docker_smoke_test.sh` finds it serving the dashboard and the FHIR API
    in demo mode, running as `nobody`, and stopping promptly (`docs/docker.md`)
+7. `linux-packages` (a separate job) — `packaging/linux/build.sh` builds the
+   `.deb`, `.rpm`, AppImage and tarball, and `packaging/linux/test.sh` installs
+   and runs each in a clean container (`docs/linux-packages.md`)
 
 Tests marked `hardware` are excluded from CI by default (they require physical devices). The `hardware` marker must be registered in `pytest.ini` or `pyproject.toml`.
 
@@ -134,4 +137,14 @@ Tests do not run the server; do not write tests that depend on a running process
 - `tini` is PID 1, so `docker stop` ends the service at once.
 - A real device needs only `/run/dbus` mounted and `apparmor=unconfined`; never `--privileged`.
 
-`.github/workflows/release.yml` publishes the image to `ghcr.io` for `linux/amd64` and `linux/arm64` when a tag `vX.Y.Z` matching `pyproject.toml`'s version is pushed, and creates a GitHub Release.
+## Linux packages
+
+`packaging/linux/build.sh` bundles a relocatable CPython (python-build-standalone, via uv), the dependencies from `uv.lock` (hash-checked, wheels only, for `manylinux_2_28`) and the project, and packs it as `.deb` and `.rpm` (nfpm), AppImage and `.tar.gz`. Keep these properties (`docs/linux-packages.md` explains each):
+
+- Every downloaded tool is pinned with its SHA-256 in `packaging/linux/tools.env`.
+- The launcher calls `vitals_on_fhir.cli.main()` with `python -P -s`: no console script (they record an absolute interpreter path), no module from the working directory, no user site-packages.
+- Nothing in `src/` knows it is packaged; the bundle needs no change to the code.
+
+## Releases
+
+`.github/workflows/release.yml` runs when a tag `vX.Y.Z` matching `pyproject.toml`'s version is pushed: it publishes the image to `ghcr.io` for `linux/amd64` and `linux/arm64`, builds and tests the Linux packages on x86_64 and aarch64 runners, and creates a GitHub Release with the packages and their `SHA256SUMS`. Run by hand, it builds and tests everything and publishes nothing.

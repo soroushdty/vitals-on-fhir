@@ -13,6 +13,7 @@ Protocol knowledge must be cited here, not only in code comments.
 ## Guides
 
 - [architecture.md](architecture.md) — how the pipeline works, the extension points (ABCs and shipped defaults), and the project structure.
+- [linux-packages.md](linux-packages.md) — the `.deb`, `.rpm`, AppImage and tarball: installing, configuring, what the bundle holds, and building and testing them.
 - [docker.md](docker.md) — run the container image on Linux: simulated data, a real device over the host's BlueZ, configuration, and why each setting is needed.
 - [fhir-api.md](fhir-api.md) — the read-only FHIR REST API endpoints and an example US Core heart-rate Observation.
 - [conformance.md](conformance.md) — how CI validates the generated resources against US Core with the HL7 FHIR validator, the pinned versions, and the [example resources](examples/) it validates.
