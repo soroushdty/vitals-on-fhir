@@ -93,6 +93,16 @@ Until the band is found, the service keeps looking and says why each attempt fai
 uv run vitals-on-fhir --adapter mypackage.adapters.MyStrapAdapter
 ```
 
+### Run with Docker (Linux)
+
+On a Linux host with Docker, no Python or clone is needed. Simulated data:
+
+```bash
+docker run --rm --network host ghcr.io/soroushdty/vitals-on-fhir
+```
+
+then open `http://127.0.0.1:8000/`. A real device also needs the host's D-Bus socket and AppArmor lifted for the container (`docker compose up` with [`compose.yaml`](compose.yaml) sets both). Windows and macOS are not supported: Docker Desktop cannot reach the computer's Bluetooth. See [Run with Docker](docs/docker.md).
+
 ## FHIR API
 
 A local, **read-only** FHIR REST API serves the stored Observations. Every request requires `Authorization: Bearer <token>` (except in demo mode, where no token is set), responses use `application/fhir+json`, and search results are FHIR `Bundle`s (`type: searchset`).
@@ -139,7 +149,7 @@ uv run ruff format .           # format
 uv run mypy src                # type check
 ```
 
-- **CI** (GitHub Actions) runs lint, a formatting check (`ruff format --check`), type checks, and the fast test suite on every pull request, and in a separate job validates the [example resources](docs/conformance.md) against US Core with the HL7 FHIR validator.
+- **CI** (GitHub Actions) runs lint, a formatting check (`ruff format --check`), type checks, and the fast test suite on every pull request, and in a separate job validates the [example resources](docs/conformance.md) against US Core with the HL7 FHIR validator. A third job builds the [container image](docs/docker.md) and checks it serves the dashboard and the FHIR API.
 - **Architecture is enforced by tests**, not just documentation (for example, adapters may not import FHIR code).
 - **`CHANGELOG.md`** records significant changes: implemented specs, public API changes, config changes, and steering updates.
 
@@ -148,6 +158,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works, the
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md) — how it works, extension points, and project structure
+- [docs/docker.md](docs/docker.md) — run the container image on Linux, with simulated data or a real device
 - [docs/fhir-api.md](docs/fhir-api.md) — read-only FHIR API reference and example Observation
 - [docs/conformance.md](docs/conformance.md) — US Core conformance check in CI, pinned validator versions, and example resources
 - [docs/device-compatibility.md](docs/device-compatibility.md) — supported devices and standard-channel limitations

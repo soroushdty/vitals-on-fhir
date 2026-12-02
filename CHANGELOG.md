@@ -5,6 +5,28 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — Container image for Linux
+
+Running the service needed Python, uv and a clone. A container image now runs
+it on any Linux host with Docker, with simulated data or a real device through
+the host's BlueZ; a version tag publishes it. Windows and macOS are not
+supported: Docker Desktop cannot reach the computer's Bluetooth.
+
+- Added: `Dockerfile` (built from `uv.lock`, runs as `nobody` under `tini`),
+  `.dockerignore` (an allowlist, so `.env` and `config.yaml` never reach the
+  image), and `compose.yaml` for a real device (host network, `/run/dbus`
+  mounted read-only, `apparmor=unconfined`, host time zone)
+- Added: `docs/docker.md`, and "Run with Docker (Linux)" in the README
+- Added: CI job `docker`, which builds the image and runs
+  `tools/docker_smoke_test.sh` (dashboard and FHIR API answer on loopback in
+  demo mode, the image runs as `nobody`, `docker stop` is prompt)
+- Added: `.github/workflows/release.yml`: a tag `vX.Y.Z` matching
+  `pyproject.toml`'s version publishes `ghcr.io/soroushdty/vitals-on-fhir`
+  for `linux/amd64` and `linux/arm64` and creates a GitHub Release; run by
+  hand, it builds both and publishes nothing
+- Changed: steering `tech.md` (CI expectations, container image rules) and
+  `structure.md` (the new files)
+
 ## [2026-12-02] — Dashboard redesign, with a bundled font
 
 The dashboard took its layout cues from GaitScope: a top bar, a sidebar for the
