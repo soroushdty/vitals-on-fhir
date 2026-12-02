@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>vitals-on-fhir — live heart rate</title>
+  <title>vitals-on-fhir — live vital signs</title>
   <link rel="icon" href="logo-light.webp" />
   <link rel="stylesheet" href="style.css" />
   <!-- Applies a saved light/dark choice before the page is drawn. -->
@@ -98,7 +98,7 @@
         <img class="logo-small for-dark" src="logo-dark.webp" alt="" width="613" height="638" />
         <div>
           <h1>vitals-on-fhir</h1>
-          <p class="subtitle">Live heart-rate monitor</p>
+          <p class="subtitle">Live vital-signs monitor</p>
         </div>
       </div>
       <span class="badge" id="demo-badge" hidden>Demo mode: simulated data</span>
@@ -110,14 +110,17 @@
         <section class="card" id="reading-card" aria-labelledby="reading-heading">
           <h2 id="reading-heading">Latest reading</h2>
 
+          <!-- What was measured, its value and unit: set by app.js from each
+               Observation's LOINC code (blood pressure as systolic/diastolic). -->
+          <p class="reading-vital" id="reading-vital">Waiting for the first reading</p>
           <div class="reading">
-            <span class="reading-value" id="hr-value" aria-live="polite">—</span>
-            <span class="reading-unit">beats per minute</span>
+            <span class="reading-value" id="reading-value" aria-live="polite">—</span>
+            <span class="reading-unit" id="reading-unit"></span>
           </div>
 
           <p class="timestamp">
             Measured at:
-            <span id="hr-timestamp" aria-live="polite">No reading yet</span>
+            <span id="reading-timestamp" aria-live="polite">No reading yet</span>
           </p>
 
           <!-- Filled from the FHIR Device that the readings reference (app.js). -->
@@ -131,22 +134,25 @@
           <!-- While the service keeps looking for the device: why it is not connected yet. -->
           <p class="reading-note" id="connection-reason" role="status" aria-live="polite" hidden></p>
 
-          <!-- Shown when the device is connected but nothing valid has arrived for a while. -->
+          <!-- Shown when a streaming device (heart rate, SpO2) is connected but nothing
+               valid has arrived for a while. Not for cuffs, thermometers and scales,
+               which send one reading per measurement. -->
           <p class="reading-note" id="reading-note" role="status" aria-live="polite" hidden></p>
         </section>
 
-        <!-- Live heart-rate strip chart, drawn by app.js: a fixed time scale with
-             10-second gridlines that grows to the right and scrolls sideways. -->
-        <section class="card" aria-labelledby="chart-heading">
+        <!-- Live strip chart for a streaming vital sign (heart rate, SpO2), drawn by
+             app.js: a fixed time scale with 10-second gridlines that grows to the
+             right and scrolls sideways. Hidden for vitals measured one at a time. -->
+        <section class="card" id="chart-card" aria-labelledby="chart-heading" hidden>
           <div class="card-head">
-            <h2 id="chart-heading">Heart rate</h2>
+            <h2 id="chart-heading">Live chart</h2>
             <button type="button" class="secondary" id="chart-latest" hidden>Latest ›</button>
           </div>
           <div
-            id="hr-chart"
+            id="vital-chart"
             class="chart"
             role="img"
-            aria-label="Live heart-rate chart. Scroll sideways for earlier readings."
+            aria-label="Live chart. Scroll sideways for earlier readings."
           ></div>
           <dl class="chart-stats">
             <div><dt>Lowest</dt><dd id="stat-min">—</dd></div>

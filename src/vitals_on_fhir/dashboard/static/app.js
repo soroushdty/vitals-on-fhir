@@ -16,12 +16,18 @@
  * While the device is disconnected the last reading is dimmed and no new
  * values are shown; presentation resumes automatically on reconnect (FR-6).
  *
+ * Each reading is presented by its Observation's LOINC code (VITALS below):
+ * the tile names the vital sign and shows its value and unit, blood pressure
+ * as systolic/diastolic. Only streaming vitals (heart rate, SpO2) are charted
+ * and get the "no new valid reading" note: cuffs, thermometers and scales send
+ * one reading per measurement, which stays current until the next one.
+ *
  * When the server runs the mock adapter it also exposes /mock/scenarios; the
  * page then shows a dropdown and a Simulate button that starts the chosen
  * scenario from the beginning. A third envelope, { "type": "reset" }, then
  * tells every open page to clear its chart and readings.
  *
- * Readings are also drawn as a live strip chart (plain SVG, no libraries): a
+ * Streaming readings are also drawn as a live strip chart (plain SVG, no libraries): a
  * fixed time scale with a gridline every 10 seconds, counted from the first
  * reading, that grows to the right and scrolls sideways. It follows the latest
  * reading unless the user has scrolled back. Below it are the lowest, average
@@ -44,7 +50,7 @@
 
   // Human-readable labels for the adapter ConnectionState wire values.
   var DEVICE_STATE_LABELS = {
-    connected: "Connected — receiving heart rate",
+    connected: "Connected to the device",
     connecting: "Connecting to the device…",
     reconnecting: "Connection lost — trying to reconnect…",
     disconnected: "Device disconnected",
@@ -54,8 +60,42 @@
   // we stop showing new values until the device reconnects (FR-6).
   var LIVE_STATES = { connected: true };
 
+  // How each vital sign this project emits (vitals/builtin/) is shown, by the
+  // Observation's LOINC code. *continuous*: the device streams readings, so
+  // they are charted and a silence is worth a note; the others send one
+  // reading per measurement. *chart*: the value axis is rounded to *step*, at
+  // least *minSpan* tall, and never above *max*.
+  var VITALS = {
+    "8867-4": {
+      name: "Heart rate",
+      unit: "beats per minute",
+      axisUnit: "bpm",
+      decimals: 0,
+      continuous: true,
+      chart: { step: 10, minSpan: 40, empty: [40, 120] },
+      silenceHint: "The sensor may be off the skin, or readings are being rejected.",
+    },
+    "59408-5": {
+      name: "Oxygen saturation",
+      unit: "%",
+      axisUnit: "%",
+      decimals: 0,
+      continuous: true,
+      chart: { step: 5, minSpan: 20, max: 100, empty: [80, 100] },
+      silenceHint: "The sensor may be off the finger, or readings are being rejected.",
+    },
+    "8310-5": { name: "Body temperature", unit: "°C", decimals: 1 },
+    "29463-7": { name: "Body weight", unit: "kg", decimals: 1 },
+    "85354-9": {
+      name: "Blood pressure",
+      unit: "mmHg",
+      decimals: 0,
+      components: ["8480-6", "8462-4"], // systolic / diastolic
+    },
+  };
+
   // Live chart: a strip at a fixed time scale that grows to the right and
-  // scrolls sideways, with the bpm axis fixed on the left (sizes in CSS px).
+  // scrolls sideways, with the value axis fixed on the left (sizes in CSS px).
   var CHART_REFRESH_MS = 1000;
   var CHART_H = 220;
   var CHART_PAD = { top: 12, bottom: 24, left: 8, right: 16 };
@@ -70,7 +110,9 @@
   // Connected but no valid reading for this long: tell the user (e.g. sensor off).
   var SILENCE_MS = 8000;
 
-  var history = []; // [{ t: epoch ms, v: bpm }], oldest first
+  var history = []; // [{ t: epoch ms, v: value }] of the charted vital, oldest first
+  var chartCode = null; // LOINC code of the charted vital sign
+  var currentVital = null; // VITALS entry of the latest reading, or null
   var sessionStart = null; // epoch ms of the session's first reading: "0 s" on the chart
   var scenarioOptions = []; // [{ id, label, description, group }] from /mock/scenarios
   var deviceLive = false; // true while the device is reported connected
@@ -88,11 +130,15 @@
     els.demoNote = document.getElementById("demo-note");
     els.tokenInput = document.getElementById("token-input");
     els.connectButton = document.getElementById("connect-button");
-    els.hrValue = document.getElementById("hr-value");
-    els.hrTimestamp = document.getElementById("hr-timestamp");
+    els.readingVital = document.getElementById("reading-vital");
+    els.readingValue = document.getElementById("reading-value");
+    els.readingUnit = document.getElementById("reading-unit");
+    els.readingTimestamp = document.getElementById("reading-timestamp");
     els.reading = document.querySelector(".reading");
     els.connectionStatus = document.getElementById("connection-status");
-    els.chart = document.getElementById("hr-chart");
+    els.chartCard = document.getElementById("chart-card");
+    els.chartHeading = document.getElementById("chart-heading");
+    els.chart = document.getElementById("vital-chart");
     els.chartLatest = document.getElementById("chart-latest");
     els.statMin = document.getElementById("stat-min");
     els.statAvg = document.getElementById("stat-avg");
@@ -154,9 +200,11 @@
     return node;
   }
 
-  // Round the plotted range outward to multiples of 10 bpm, at least 40 bpm
-  // tall, so the axis does not jump on every reading.
+  // Round the plotted range outward to multiples of the vital's step, at least
+  // its minimum span tall and never above its maximum (100 % for SpO2), so the
+  // axis does not jump on every reading.
   function chartRange(points) {
+    var scale = (VITALS[chartCode] || VITALS["8867-4"]).chart;
     var lo = Infinity;
     var hi = -Infinity;
     points.forEach(function (p) {
@@ -164,19 +212,24 @@
       hi = Math.max(hi, p.v);
     });
     if (!isFinite(lo)) {
-      return { lo: 40, hi: 120 };
+      return { lo: scale.empty[0], hi: scale.empty[1] };
     }
-    lo = Math.floor(lo / 10) * 10;
-    hi = Math.ceil(hi / 10) * 10;
-    if (hi - lo < 40) {
+    var step = scale.step;
+    lo = Math.floor(lo / step) * step;
+    hi = Math.ceil(hi / step) * step;
+    if (hi - lo < scale.minSpan) {
       var mid = (hi + lo) / 2;
-      lo = Math.floor((mid - 20) / 10) * 10;
-      hi = lo + 40;
+      lo = Math.floor((mid - scale.minSpan / 2) / step) * step;
+      hi = lo + scale.minSpan;
+    }
+    if (scale.max !== undefined && hi > scale.max) {
+      lo -= hi - scale.max;
+      hi = scale.max;
     }
     return { lo: lo, hi: hi };
   }
 
-  // Build the chart's fixed bpm axis and its scrolling plot area once, so
+  // Build the chart's fixed value axis and its scrolling plot area once, so
   // redrawing every second keeps the reader's scroll position.
   function initChart() {
     els.chartAxis = document.createElement("div");
@@ -240,7 +293,7 @@
     var plot = svgEl("svg", { width: width, height: CHART_H, "aria-hidden": "true" });
     var axis = svgEl("svg", { width: CHART_AXIS_W, height: CHART_H, "aria-hidden": "true" });
 
-    // Horizontal gridlines across the strip; their bpm labels on the fixed axis.
+    // Horizontal gridlines across the strip; their value labels on the fixed axis.
     var step = (range.hi - range.lo) / 4;
     for (var i = 0; i <= 4; i++) {
       var v = range.lo + step * i;
@@ -331,20 +384,87 @@
     return d.toLocaleString();
   }
 
-  // While the device is connected but silent, say so instead of leaving an old
-  // number on screen as if it were current.
+  // While a streaming device is connected but silent, say so instead of leaving
+  // an old number on screen as if it were current. A cuff, thermometer or scale
+  // is silent between measurements, so its reading stays as it is.
   function updateSilenceNote() {
+    var streaming = currentVital !== null && !!currentVital.continuous;
     var silentFor = lastReadingAt === null ? 0 : Date.now() - lastReadingAt;
-    if (deviceLive && lastReadingAt !== null && silentFor > SILENCE_MS) {
+    if (streaming && deviceLive && lastReadingAt !== null && silentFor > SILENCE_MS) {
       els.readingNote.textContent =
         "No new valid reading for " +
         Math.round(silentFor / 1000) +
-        " seconds. The sensor may be off the skin, or readings are being rejected.";
+        " seconds. " +
+        currentVital.silenceHint;
       els.readingNote.hidden = false;
       markStale();
     } else {
       els.readingNote.hidden = true;
     }
+  }
+
+  function loincCode(concept) {
+    var coding = (concept && concept.coding) || [];
+    return (coding[0] || {}).code || null;
+  }
+
+  // How to present *resource*: its VITALS entry, or one built from the
+  // Observation itself for a code this page does not know.
+  function vitalFor(resource) {
+    var code = loincCode(resource.code);
+    if (VITALS[code]) {
+      return { code: code, spec: VITALS[code] };
+    }
+    var coding = ((resource.code && resource.code.coding) || [])[0] || {};
+    var name = (resource.code && resource.code.text) || coding.display;
+    return {
+      code: code,
+      spec: {
+        name: name || (code ? "LOINC " + code : "Observation"),
+        unit: (resource.valueQuantity || {}).unit || "",
+      },
+    };
+  }
+
+  function formatNumber(value, decimals) {
+    if (typeof value !== "number" || !isFinite(value)) {
+      return "?";
+    }
+    return decimals === undefined ? String(value) : value.toFixed(decimals);
+  }
+
+  // The tile's value: the quantity, or the components in the vital's order
+  // ("120/80" for blood pressure).
+  function readingText(resource, spec) {
+    if (spec.components) {
+      var byCode = {};
+      (resource.component || []).forEach(function (component) {
+        byCode[loincCode(component.code)] = (component.valueQuantity || {}).value;
+      });
+      return spec.components
+        .map(function (code) {
+          return formatNumber(byCode[code], spec.decimals);
+        })
+        .join("/");
+    }
+    return formatNumber((resource.valueQuantity || {}).value, spec.decimals);
+  }
+
+  // Show the chart only for a streaming vital, titled and scaled for it.
+  // Another vital sign starts a new chart.
+  function showChartFor(code, spec) {
+    els.chartCard.hidden = !spec.continuous;
+    if (!spec.continuous || code === chartCode) {
+      return;
+    }
+    chartCode = code;
+    history = [];
+    sessionStart = null;
+    els.chartHeading.textContent = spec.name + " (" + spec.axisUnit + ")";
+    els.chart.setAttribute(
+      "aria-label",
+      "Live " + spec.name.toLowerCase() + " chart. Scroll sideways for earlier readings."
+    );
   }
 
   function handleObservation(resource) {
@@ -353,13 +473,14 @@
     }
     viewObservation(resource);
     noteDeviceReference(resource);
-    var quantity = resource.valueQuantity || {};
-    var value = quantity.value;
-    if (value !== undefined && value !== null) {
-      els.hrValue.textContent = String(value);
-    }
-    els.hrTimestamp.textContent = formatTimestamp(resource.effectiveDateTime);
+    var vital = vitalFor(resource);
+    currentVital = vital.spec;
+    els.readingVital.textContent = vital.spec.name;
+    els.readingValue.textContent = readingText(resource, vital.spec);
+    els.readingUnit.textContent = vital.spec.unit;
+    els.readingTimestamp.textContent = formatTimestamp(resource.effectiveDateTime);
     markLive();
+    showChartFor(vital.code, vital.spec);
 
     // A reading arriving means the device is delivering data, whatever status
     // message we last saw (e.g. one sent before this page connected).
@@ -369,7 +490,8 @@
     showConnectionReason(null);
     updateSilenceNote();
 
-    if (typeof value === "number" && isFinite(value)) {
+    var value = (resource.valueQuantity || {}).value;
+    if (vital.spec.continuous && typeof value === "number" && isFinite(value)) {
       var t = Date.parse(resource.effectiveDateTime);
       var point = { t: isNaN(t) ? Date.now() : t, v: value };
       if (sessionStart === null) {
@@ -414,12 +536,17 @@
   function resetDisplay() {
     history = [];
     sessionStart = null;
+    chartCode = null;
+    currentVital = null;
     if (els.chartScroll) {
       els.chartScroll.scrollLeft = 0;
     }
     lastReadingAt = null;
-    els.hrValue.textContent = "—";
-    els.hrTimestamp.textContent = "No reading yet";
+    els.chartCard.hidden = true;
+    els.readingVital.textContent = "Waiting for the first reading";
+    els.readingValue.textContent = "—";
+    els.readingUnit.textContent = "";
+    els.readingTimestamp.textContent = "No reading yet";
     els.readingNote.hidden = true;
     markLive();
     drawChart();
@@ -715,24 +842,13 @@
     renderRecent();
   }
 
-  // Short names for the LOINC codes this project emits (vitals/builtin/).
-  var VITAL_NAMES = {
-    "8867-4": "Heart rate",
-    "85354-9": "Blood pressure",
-    "59408-5": "Oxygen saturation",
-    "8310-5": "Body temperature",
-    "29463-7": "Body weight",
-  };
-
   function formatQuantity(quantity) {
     return quantity && quantity.value !== undefined ? String(quantity.value) : "?";
   }
 
   // One line per reading: time, what was measured, and its value(s).
   function summarize(resource) {
-    var coding = (resource.code && resource.code.coding) || [];
-    var first = coding[0] || {};
-    var name = VITAL_NAMES[first.code] || (first.code ? "LOINC " + first.code : "Observation");
+    var name = vitalFor(resource).spec.name;
     var time = resource.effectiveDateTime ? formatTimestamp(resource.effectiveDateTime) : "";
     var value = "";
     if (resource.valueQuantity) {

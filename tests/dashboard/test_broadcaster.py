@@ -221,8 +221,8 @@ def test_dashboard_has_live_chart_assets() -> None:
     """The dashboard page ships the chart container, and the script draws into it."""
     static = Path(__file__).resolve().parents[2] / "src/vitals_on_fhir/dashboard/static"
 
-    assert 'id="hr-chart"' in (static / "index.html").read_text(encoding="utf-8")
-    assert "hr-chart" in (static / "app.js").read_text(encoding="utf-8")
+    assert 'id="vital-chart"' in (static / "index.html").read_text(encoding="utf-8")
+    assert "vital-chart" in (static / "app.js").read_text(encoding="utf-8")
 
 
 def test_reset_tells_every_client_to_start_over() -> None:
