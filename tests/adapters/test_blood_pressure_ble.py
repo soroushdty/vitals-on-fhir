@@ -42,10 +42,14 @@ def test_uuids_are_standard_blood_pressure_service() -> None:
 
 
 def test_device_info_is_vendor_neutral() -> None:
-    """``device_info`` reports a vendor-neutral standard-profile device."""
+    """``device_info`` reports a vendor-neutral device, with no identifier before one is found.
+
+    The device's Bluetooth address is its identifier (#78); the name of the
+    Bluetooth service is the same for every device of a kind, so it is not one.
+    """
     info = BloodPressureBleAdapter().device_info
     assert info.model == "Blood Pressure Monitor"
-    assert "profile" in info.identifiers
+    assert info.identifiers == {}
 
 
 def test_matches_accepts_any_prefiltered_advertisement() -> None:

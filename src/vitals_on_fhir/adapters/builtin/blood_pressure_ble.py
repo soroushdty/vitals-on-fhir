@@ -21,7 +21,11 @@ from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING, ClassVar
 
 from vitals_on_fhir.adapters.base import ConnectionState, DeviceAdapter, StateCallback
-from vitals_on_fhir.adapters.ble import BleConnection, GattCharacteristicParser
+from vitals_on_fhir.adapters.ble import (
+    BleConnection,
+    GattCharacteristicParser,
+    address_identifiers,
+)
 from vitals_on_fhir.vitals.base import DeviceInfo, VitalSign
 from vitals_on_fhir.vitals.builtin.blood_pressure import BloodPressure
 
@@ -98,11 +102,15 @@ class BloodPressureBleAdapter(DeviceAdapter):
 
     @property
     def device_info(self) -> DeviceInfo:
-        """Return vendor-neutral device metadata for a standard BP cuff."""
+        """Return vendor-neutral device metadata for a standard BP cuff.
+
+        Its identifier is the selected device's Bluetooth address, once
+        :meth:`connect` has found one; before that there is none.
+        """
         return DeviceInfo(
             manufacturer="Generic",
             model="Blood Pressure Monitor",
-            identifiers={"profile": "org.bluetooth.service.blood_pressure"},
+            identifiers=address_identifiers(self._connection.address),
         )
 
     @property
@@ -132,7 +140,7 @@ class BloodPressureBleAdapter(DeviceAdapter):
         from vitals_on_fhir.adapters.bp_parser import BloodPressureMeasurementParser
 
         return BloodPressureMeasurementParser(
-            device_id=self.device_info.identifiers["profile"],
+            device_id=self._connection.address or self.device_info.model,
             now=self._now,
             tz=self._tz,
             device_user_id=self._device_user_id,

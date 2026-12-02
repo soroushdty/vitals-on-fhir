@@ -210,3 +210,13 @@ def test_malformed_payload_is_dropped_and_the_next_reading_kept(
     (reading,) = _readings(fake_bleak, adapter, b"\x00\x76", _payload(110, 70))
 
     assert (reading.systolic, reading.diastolic) == (110.0, 70.0)
+
+
+def test_the_selected_cuff_is_identified_by_its_address(fake_bleak: type[_FakeBleak]) -> None:
+    """Once connected, the cuff's address identifies it and its readings' ``device_id`` (#78)."""
+    adapter = BloodPressureBleAdapter()
+
+    (reading,) = _readings(fake_bleak, adapter, _payload(118, 76))
+
+    assert adapter.device_info.identifiers == {"bluetooth_address": _FakeDevice.address}
+    assert reading.device_id == _FakeDevice.address

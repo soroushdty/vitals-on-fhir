@@ -194,3 +194,25 @@ def test_silence_between_readings_is_not_a_disconnection(
 
     asyncio.run(scenario())
     assert ConnectionState.RECONNECTING not in states
+
+
+def test_the_selected_oximeter_is_identified_by_its_address(
+    fake_bleak: type[_FakeBleak],
+) -> None:
+    """Once connected, the oximeter's address is its identifier and the readings' ``device_id``."""
+    adapter = PulseOximeterBleAdapter()
+
+    async def scenario() -> OxygenSaturation:
+        await adapter.connect()
+        fake_bleak.clients[-1].notify_callback(object(), bytearray(_valid_plx_payload()))
+        try:
+            async for vital in adapter.vitals():
+                assert isinstance(vital, OxygenSaturation)
+                return vital
+            raise AssertionError("vitals() ended before yielding")
+        finally:
+            await adapter.disconnect()
+
+    reading = asyncio.run(scenario())
+    assert adapter.device_info.identifiers == {"bluetooth_address": _FakeDevice.address}
+    assert reading.device_id == _FakeDevice.address
