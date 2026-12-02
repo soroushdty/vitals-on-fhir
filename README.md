@@ -7,7 +7,7 @@
 
 **Consumer wearables and home health devices → HL7® FHIR® R4.**
 
-> **Status:** early development (spec-driven). Commands, endpoints, and class names may change until the first release.
+> **Status:** research prototype with tagged [releases](https://github.com/soroushdty/vitals-on-fhir/releases). Development is spec-driven; changes to commands, endpoints, configuration and public classes are recorded in [`CHANGELOG.md`](CHANGELOG.md).
 
 > **Not a medical device.** A research and educational proof-of-concept for healthcare interoperability. Not for diagnosis, treatment, or any clinical decision-making.
 
@@ -190,7 +190,7 @@ See [docs/architecture.md](docs/architecture.md) for how the pipeline works, the
 
 ## Academic context
 
-This project started as a team project for **BMI 540** in the Biomedical Informatics and Data Science program at Arizona State University. A preprint is planned.
+This project started as a team project for **BMI 540** in the Biomedical Informatics and Data Science program at Arizona State University. A preprint is in preparation ([#46](https://github.com/soroushdty/vitals-on-fhir/issues/46)).
 
 **Team:** `Soroush Dianaty, MD`, `Nusrat Ashrafi, MS`, `Isha Uttham, BS`
 **Instructor:** `Shetty Sheetal, PhD`

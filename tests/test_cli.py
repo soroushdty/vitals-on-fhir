@@ -24,11 +24,18 @@ _TOKEN = "test-token-do-not-use"
 
 
 @pytest.fixture(autouse=True)
-def _clean_vof_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Remove any ambient ``VOF_*`` variables so tests are hermetic."""
+def _clean_vof_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests hermetic: no ambient ``VOF_*`` variables, no ``.env`` or ``config.yaml``.
+
+    :class:`Settings` reads ``.env`` from the working directory, so a developer's
+    own ``.env`` (for example one that sets ``VOF_API_TOKEN``) would otherwise leak
+    into every test that builds ``Settings()``. Each test starts in its own empty
+    ``tmp_path``.
+    """
     for key in list(os.environ):
         if key.startswith("VOF_"):
             monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
 
 
 def _write_env(directory: Path, contents: str) -> None:
