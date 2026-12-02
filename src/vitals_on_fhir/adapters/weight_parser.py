@@ -70,6 +70,14 @@ _SI_RESOLUTION_KG = 0.005  # kg per raw unit, SI mode
 _IMPERIAL_RESOLUTION_LB = 0.01  # lb per raw unit, Imperial mode
 _LB_TO_KG = 0.45359237  # exact pound -> kilogram factor
 
+# Weight Scale Service v1.0.1, §3.2.1.2 (Weight Field): "The special value of
+# 0xFFFF can be used to indicate 'Measurement Unsuccessful' to the Client." It
+# sits in the weight field, so it holds in SI and Imperial units alike. Scaled
+# like a weight it would read 327.675 kg (SI) or about 297.26 kg (Imperial),
+# both inside the default plausible range, so the parser must drop it.
+# Verified against the published HTML edition on 2026-12-02.
+_WEIGHT_MEASUREMENT_UNSUCCESSFUL = 0xFFFF
+
 # The mandatory weight uint16 follows the flags byte (offset 1); an optional
 # timestamp follows the weight field (offset 1 + weight size).
 _WEIGHT_OFFSET = 1
@@ -136,8 +144,10 @@ class WeightMeasurementParser(GattCharacteristicParser):
     from SI or Imperial units per the flags), and the optional measurement
     timestamp, returning a ``BodyWeight`` domain object. Returns ``None`` for
     malformed payloads (too short for the fields the flags declare, or a declared
-    timestamp that is not a valid calendar date-time) so the adapter can drop them
-    silently, logging at ``DEBUG`` with the byte length only, never the value.
+    timestamp that is not a valid calendar date-time) and for a weight of
+    ``0xFFFF``, which the scale sends for "Measurement Unsuccessful" (WSS v1.0.1
+    §3.2.1.2), so the adapter can drop them silently, logging at ``DEBUG`` with
+    the byte length only, never the value.
     """
 
     def __init__(
@@ -181,8 +191,9 @@ class WeightMeasurementParser(GattCharacteristicParser):
         """Parse a raw Weight Measurement payload.
 
         Returns a ``BodyWeight`` instance on success, or ``None`` if the payload
-        is empty, too short for the fields its flags byte declares, or declares a
-        timestamp that is not a valid calendar date-time.
+        is empty, too short for the fields its flags byte declares, carries the
+        "Measurement Unsuccessful" weight ``0xFFFF``, or declares a timestamp that
+        is not a valid calendar date-time.
         """
         if len(data) < 1:
             _logger.debug("Dropping empty weight payload (%d bytes)", len(data))
@@ -197,6 +208,12 @@ class WeightMeasurementParser(GattCharacteristicParser):
             byteorder="little",
             signed=False,
         )
+        if raw == _WEIGHT_MEASUREMENT_UNSUCCESSFUL:
+            _logger.debug(
+                "Dropping weight payload marked 'Measurement Unsuccessful' (%d bytes)",
+                len(data),
+            )
+            return None
         value_kg = scale_weight(raw, imperial=flags.unit_is_imperial)
 
         if flags.timestamp_present:

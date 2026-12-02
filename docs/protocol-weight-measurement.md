@@ -29,6 +29,7 @@ paraphrased from other projects or vendor SDKs.
 | Specification | What it defines | Version | Reference |
 |---------------|-----------------|---------|-----------|
 | Weight Scale Service (WSS) | The Weight Scale Service (`0x181D`) and its Weight Measurement characteristic (`0x2A9D`) | 1.0 (adopted 2014-11-25) | <https://www.bluetooth.com/specifications/specs/weight-scale-service-1-0/> |
+| Weight Scale Service (WSS) | The special weight value `0xFFFF`, "Measurement Unsuccessful" (§3.2.1.2 Weight Field) | v1.0.1 (revision date 2024-10-01; clause read 2026-12-02) | <https://www.bluetooth.com/specifications/specs/weight-scale-service-1-0-1/> |
 | Weight Scale Profile (WSP) | The profile that uses the Weight Scale Service, including the Collector/Sensor roles | 1.0 (adopted 2014-11-25) | <https://www.bluetooth.com/specifications/specs/weight-scale-profile-1-0/> |
 | GATT Specification Supplement (GSS) | Field structure of the Weight Measurement characteristic: flags byte, the uint16 weight value, the unit flag and its per-unit resolution, and the optional timestamp, user-ID, and BMI-and-height fields, with their offsets | Current published revision | <https://www.bluetooth.com/specifications/specs/gatt-specification-supplement/> |
 | Assigned Numbers | UUID assignments for the Weight Scale Service (`0x181D`) and the Weight Measurement characteristic (`0x2A9D`) | Current published revision | <https://www.bluetooth.com/specifications/assigned-numbers/> |
@@ -61,6 +62,31 @@ fields. The parser decodes each field per the GATT Specification Supplement:
 Payloads too short for the fields their flags byte declares, or carrying an
 invalid calendar date-time when the timestamp flag is set, are rejected (`parse`
 returns `None`) so the adapter drops them without yielding a reading.
+
+## The special value `0xFFFF` — "Measurement Unsuccessful"
+
+The Weight Scale Service v1.0.1, §3.2.1.2 (Weight Field), says a sensor can send
+the weight `0xFFFF` to tell the client that the measurement was unsuccessful. In
+that case the BMI and height fields are switched off, but the timestamp and user
+ID may still be sent. The value is defined on the weight field itself, so it
+applies in SI and Imperial units alike.
+
+If it were scaled like a weight, `0xFFFF` would read 327.675 kg (SI) or about
+297.26 kg (Imperial). Both are inside the default `(2.0, 650.0)` kg plausibility
+range, so the range check would not catch it (#50). The parser therefore checks
+the raw value before scaling: `0xFFFF` gives no reading, whatever the unit flag
+and the optional fields. The drop is logged at `DEBUG` with the byte length only.
+`0xFFFE` is an ordinary weight.
+
+The other phase-2 parsers already handle their protocols' special values: the
+IEEE-11073 SFLOAT and FLOAT reserved values (NaN, NRes, ±INFINITY, reserved) are
+rejected by `decode_sfloat` and `decode_float` in `adapters/sfloat.py`, so a
+reserved blood-pressure systolic or diastolic value, SpO2 value, or temperature
+gives no reading. This was checked by running each parser on every reserved
+value on 2026-12-02. The PLX pulse-rate field is not decoded yet (#57).
+
+*(Protocol facts rephrased for compliance with licensing restrictions; the
+source is linked in the table above.)*
 
 ## SI vs Imperial scaling — a decode trap
 
