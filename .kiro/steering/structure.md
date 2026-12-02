@@ -71,6 +71,9 @@ vitals-on-fhir/
 ├── NOTICE
 ├── LICENSE
 ├── .env.example
+├── Dockerfile                   # Linux container image (docs/docker.md)
+├── compose.yaml                 # the image with a real device: D-Bus, host network
+├── .dockerignore                # allowlist: only what the image build needs
 ├── pyproject.toml
 └── .kiro/
     └── steering/

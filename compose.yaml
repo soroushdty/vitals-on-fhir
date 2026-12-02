@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# vitals-on-fhir with a real Bluetooth device, on a Linux host. See docs/docker.md.
+#
+#   cp .env.example .env      # set VOF_API_TOKEN and VOF_ADAPTER (e.g. miband10)
+#   docker compose up
+#
+# For simulated data only, none of this is needed:
+#   docker run --rm --network host ghcr.io/soroushdty/vitals-on-fhir
+services:
+  vitals-on-fhir:
+    image: ghcr.io/soroushdty/vitals-on-fhir:latest
+    build: .
+    # Host networking: the service binds the host's loopback (127.0.0.1, port
+    # VOF_PORT) as it does outside a container. Do not change VOF_HOST.
+    network_mode: host
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # The host's time zone, for VOF_TIMEZONE=local (the default).
+      - /etc/localtime:/etc/localtime:ro
+      # The host's D-Bus system bus, through which the service talks to BlueZ.
+      - /run/dbus:/run/dbus:ro
+      # Optional: a config.yaml. Create the file first, or Docker makes a
+      # directory in its place and the service refuses to start.
+      # - ./config.yaml:/app/config.yaml:ro
+    security_opt:
+      # Docker's default AppArmor profile denies every D-Bus message, so
+      # BlueZ cannot be reached under it. This lifts AppArmor only; Docker's
+      # seccomp filter and dropped capabilities still apply.
+      - apparmor=unconfined

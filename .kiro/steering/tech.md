@@ -117,7 +117,21 @@ Every push and pull request must pass:
 5. `conformance` (a separate job) — the HL7 FHIR validator reports no error for the
    resources in `docs/examples/`, which must match what
    `tools/make_conformance_examples.py` writes (`docs/conformance.md`)
+6. `docker` (a separate job) — the container image builds, and
+   `tools/docker_smoke_test.sh` finds it serving the dashboard and the FHIR API
+   in demo mode, running as `nobody`, and stopping promptly (`docs/docker.md`)
 
 Tests marked `hardware` are excluded from CI by default (they require physical devices). The `hardware` marker must be registered in `pytest.ini` or `pyproject.toml`.
 
-CI does not run the server; do not write tests that depend on a running process.
+Tests do not run the server; do not write tests that depend on a running process. The `docker` job's smoke test is the one place CI starts the service, and it is a script, not a test.
+
+## Container image
+
+`Dockerfile` builds a Linux image from `uv.lock` (`uv sync --locked --no-dev`); `.dockerignore` lets in only what the build needs, so `.env` and `config.yaml` never reach it. Keep these properties (`docs/docker.md` explains each):
+
+- Run with `--network host`; the image never sets `VOF_HOST`, so the service binds loopback as it does outside a container.
+- Run as `nobody` (65534): the host's D-Bus daemon refuses a UID with no account on the host.
+- `tini` is PID 1, so `docker stop` ends the service at once.
+- A real device needs only `/run/dbus` mounted and `apparmor=unconfined`; never `--privileged`.
+
+`.github/workflows/release.yml` publishes the image to `ghcr.io` for `linux/amd64` and `linux/arm64` when a tag `vX.Y.Z` matching `pyproject.toml`'s version is pushed, and creates a GitHub Release.

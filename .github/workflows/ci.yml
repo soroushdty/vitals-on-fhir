@@ -24,6 +24,23 @@ jobs:
       - run: uv run mypy src
       - run: uv run pytest -n auto
 
+  # The container image (docs/docker.md): it builds, serves the dashboard and
+  # the FHIR API in demo mode, runs as nobody and stops promptly. amd64 only;
+  # the release workflow also builds arm64.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: vitals-on-fhir:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: tools/docker_smoke_test.sh vitals-on-fhir:ci
+
   # US Core conformance (#42): the HL7 FHIR validator checks one Observation per
   # vital sign, the Patient and each Device, from docs/examples/. A separate job,
   # so the fast suite above does not wait for Java. See docs/conformance.md.
