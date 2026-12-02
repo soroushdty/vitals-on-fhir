@@ -6,220 +6,294 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>vitals-on-fhir — live vital signs</title>
   <link rel="icon" href="logo-light.webp" />
+  <!-- Public Sans is served from fonts/ (OFL-1.1, see NOTICE): no third-party request. -->
+  <link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
   <!-- Applies a saved light/dark choice before the page is drawn. -->
   <script src="theme.js"></script>
 </head>
 <body>
-  <!-- Theme switch and the repository link, on both screens (theme.js). -->
-  <nav class="toolbar" aria-label="Page options">
-    <div class="theme-switch" role="group" aria-label="Colour theme">
-      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-      <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+  <!-- Top bar on both screens: the name, the device in use (app screen only),
+       Home (app screen only), the theme switch and the repository link. -->
+  <header class="top">
+    <div class="brand">
+      <!-- style.css shows the logo variant for the active theme. -->
+      <img class="logo-mark for-light" src="logo-light.webp" alt="" width="613" height="638" />
+      <img class="logo-mark for-dark" src="logo-dark.webp" alt="" width="613" height="638" />
+      <div>
+        <h1>vitals-on-fhir</h1>
+        <p class="tagline">Vital signs from Bluetooth devices, served as HL7 FHIR R4 Observations</p>
+      </div>
     </div>
-    <a
-      class="repo-link"
-      href="https://github.com/soroushdty/vitals-on-fhir"
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="vitals-on-fhir on GitHub (opens in a new tab)"
-    >GitHub ↗</a>
-  </nav>
+    <nav class="toolbar" aria-label="Page options">
+      <!-- The device the readings come from, and whether they are simulated (app.js). -->
+      <span class="device-chip" id="device-chip" hidden>
+        <span class="chip-dot" aria-hidden="true"></span>
+        <strong id="device-chip-name">Device</strong>
+        <span class="chip-note" id="demo-badge" hidden>Demo · simulated data</span>
+      </span>
+      <button type="button" class="btn" id="home-button" hidden
+              title="Disconnect and return to the start page">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5M3.5 6.5v7h3.5v-4h2v4h3.5v-7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Home
+      </button>
+      <!-- One switch: it names the theme it changes to (theme.js). -->
+      <button type="button" class="btn theme-toggle" id="theme-toggle" data-theme-toggle>
+        <svg class="icon-moon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <svg class="icon-sun" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span class="theme-label">Dark</span>
+      </button>
+      <a
+        class="btn repo-link"
+        href="https://github.com/soroushdty/vitals-on-fhir"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="vitals-on-fhir on GitHub (opens in a new tab)"
+      ><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>GitHub</a>
+    </nav>
+  </header>
 
   <!-- Start screen: the security and scope disclaimers (FR-5,
        security-privacy.md) and the access token. app.js connects only after
        "I understand", and the Home button brings the user back here. -->
   <div class="view" id="home-view">
-    <header>
-      <!-- The logo carries the name and the tagline; its alt text is the heading.
-           style.css shows the variant for the active theme. -->
-      <h1 class="logo-heading">
-        <img class="logo for-light" src="logo-light.webp" alt="vitals-on-fhir"
-             width="613" height="638" />
-        <img class="logo for-dark" src="logo-dark.webp" alt="vitals-on-fhir"
-             width="613" height="638" />
-      </h1>
-    </header>
-
     <main class="home">
-      <section class="card" aria-labelledby="home-heading">
+      <div class="home-intro">
+        <img class="logo for-light" src="logo-light.webp" alt="" width="613" height="638" />
+        <img class="logo for-dark" src="logo-dark.webp" alt="" width="613" height="638" />
+        <h2>Connect to the live monitor</h2>
+        <p>
+          Readings from the device appear here as they arrive, with the FHIR
+          Observation behind each one. Please read these notes first.
+        </p>
+      </div>
+
+      <section class="card notes-card" aria-labelledby="home-heading">
         <h2 id="home-heading">Before you use this</h2>
 
-        <p class="warning">
-          <strong>Open Bluetooth broadcast.</strong>
-          The standard Bluetooth Heart Rate Service is an unauthenticated channel.
-          When heart-rate broadcast is enabled on the device, any nearby Bluetooth
-          LE receiver can read the heart-rate stream. This is part of the Bluetooth
-          standard and cannot be changed by this software. Turn off heart-rate
-          broadcast on the device when you are not actively monitoring.
-        </p>
+        <ul class="notice-list">
+          <li class="notice lv-warn">
+            <span class="ic" aria-hidden="true">!</span>
+            <div>
+              <strong>Open Bluetooth broadcast.</strong>
+              <p>
+                The standard Bluetooth Heart Rate Service is an unauthenticated channel.
+                When heart-rate broadcast is enabled on the device, any nearby Bluetooth
+                LE receiver can read the heart-rate stream. This is part of the Bluetooth
+                standard and cannot be changed by this software. Turn off heart-rate
+                broadcast on the device when you are not actively monitoring.
+              </p>
+            </div>
+          </li>
 
-        <!-- The other profiles require encryption, at a level that allows pairing
-             without authentication (docs/device-compatibility.md, #68). -->
-        <p class="warning">
-          <strong>Other Bluetooth devices.</strong>
-          Blood-pressure cuffs, thermometers, pulse oximeters and scales that follow
-          their Bluetooth standards encrypt their readings. The standards still allow
-          unauthenticated pairing, which does not check which device is on the other
-          end, so someone nearby while the device pairs could read them. Not every
-          device follows its standard, either. This software cannot change either.
-        </p>
+          <!-- The other profiles require encryption, at a level that allows pairing
+               without authentication (docs/device-compatibility.md, #68). -->
+          <li class="notice lv-warn">
+            <span class="ic" aria-hidden="true">!</span>
+            <div>
+              <strong>Other Bluetooth devices.</strong>
+              <p>
+                Blood-pressure cuffs, thermometers, pulse oximeters and scales that follow
+                their Bluetooth standards encrypt their readings. The standards still allow
+                unauthenticated pairing, which does not check which device is on the other
+                end, so someone nearby while the device pairs could read them. Not every
+                device follows its standard, either. This software cannot change either.
+              </p>
+            </div>
+          </li>
 
-        <p class="warning">
-          <strong>Research and educational use only.</strong>
-          vitals-on-fhir is a local proof-of-concept for healthcare interoperability.
-          It is not a medical device, is not HIPAA-compliant, and must not be used
-          with real patient data or for diagnosis, treatment, or any clinical
-          decision-making.
-        </p>
-
-        <!-- In demo mode (no token set on the server) app.js shows this note
-             instead of the token field. -->
-        <p class="demo-note" id="demo-note" hidden>
-          <strong>Demo mode.</strong>
-          The server has no access token set, so this page shows simulated data only
-          and connects without one. Set <code>VOF_API_TOKEN</code> on the server to use
-          a real device.
-        </p>
+          <li class="notice lv-info">
+            <span class="ic" aria-hidden="true">i</span>
+            <div>
+              <strong>Research and educational use only.</strong>
+              <p>
+                vitals-on-fhir is a local proof-of-concept for healthcare interoperability.
+                It is not a medical device, is not HIPAA-compliant, and must not be used
+                with real patient data or for diagnosis, treatment, or any clinical
+                decision-making.
+              </p>
+            </div>
+          </li>
+        </ul>
 
         <form class="connect-form" id="connect-form" autocomplete="off" novalidate>
+          <!-- In demo mode (no token set on the server) app.js shows this note
+               instead of the token field. -->
+          <p class="notice lv-ok" id="demo-note" hidden>
+            <span class="ic" aria-hidden="true">✓</span>
+            <span>
+              <strong>Demo mode.</strong>
+              The server has no access token set, so this page shows simulated data only
+              and connects without one. Set <code>VOF_API_TOKEN</code> on the server to use
+              a real device.
+            </span>
+          </p>
           <div class="token-field" id="token-field">
             <label for="token-input">Access token</label>
             <input
               type="password"
               id="token-input"
               name="token"
-              placeholder="Enter your access token"
+              placeholder="The VOF_API_TOKEN set on the server"
               autocomplete="off"
             />
+            <p class="hint">Not stored: a reload asks for it again.</p>
           </div>
           <p class="form-error" id="connect-error" role="alert" hidden></p>
-          <button type="submit" id="connect-button">I understand — connect</button>
+          <button type="submit" class="btn primary" id="connect-button">I understand — connect</button>
         </form>
+      </section>
+
+      <section class="vitals-list" aria-labelledby="vitals-heading">
+        <h2 id="vitals-heading">Vital signs it reads</h2>
+        <ul>
+          <li data-tone="hr"><span class="swatch" aria-hidden="true"></span>Heart rate</li>
+          <li data-tone="bp"><span class="swatch" aria-hidden="true"></span>Blood pressure</li>
+          <li data-tone="spo2"><span class="swatch" aria-hidden="true"></span>Oxygen saturation</li>
+          <li data-tone="temp"><span class="swatch" aria-hidden="true"></span>Body temperature</li>
+          <li data-tone="weight"><span class="swatch" aria-hidden="true"></span>Body weight</li>
+        </ul>
+        <p>Each from its standard Bluetooth health service, mapped to its US Core vital-signs profile.</p>
       </section>
     </main>
   </div>
 
-  <!-- App screen: live readings on the left, the FHIR behind them on the right. -->
+  <!-- App screen: the device and the simulator in the sidebar; the connection,
+       the latest reading and the FHIR behind it in the main column. -->
   <div class="view" id="app-view" hidden>
-    <header class="app-header">
-      <button type="button" class="secondary" id="home-button">Home</button>
-      <div class="app-title">
-        <img class="logo-small for-light" src="logo-light.webp" alt="" width="613" height="638" />
-        <img class="logo-small for-dark" src="logo-dark.webp" alt="" width="613" height="638" />
-        <div>
-          <h1>vitals-on-fhir</h1>
-          <p class="subtitle">Live vital-signs monitor</p>
-        </div>
-      </div>
-      <span class="badge" id="demo-badge" hidden>Demo mode: simulated data</span>
-    </header>
+    <div class="layout">
+      <aside class="side" id="app-side" aria-label="Device and controls">
+        <!-- Filled from the FHIR Device that the readings reference (app.js). -->
+        <section class="side-section" id="device-section" aria-labelledby="device-heading" hidden>
+          <h2 id="device-heading">Device</h2>
+          <dl class="device-props" id="device-props"></dl>
+        </section>
 
-    <main class="app">
-      <div class="app-main" id="app-main">
-        <!-- Live readings. Values are cleared while disconnected (FR-6). -->
-        <section class="card" id="reading-card" aria-labelledby="reading-heading">
-          <h2 id="reading-heading">Latest reading</h2>
-
-          <!-- What was measured, its value and unit: set by app.js from each
-               Observation's LOINC code (blood pressure as systolic/diastolic). -->
-          <p class="reading-vital" id="reading-vital">Waiting for the first reading</p>
-          <div class="reading">
-            <span class="reading-value" id="reading-value" aria-live="polite">—</span>
-            <span class="reading-unit" id="reading-unit"></span>
+        <!-- Mock-device simulator. Hidden unless the server runs --adapter mock (app.js). -->
+        <section class="side-section" id="sim-card" aria-labelledby="sim-heading" hidden>
+          <h2 id="sim-heading">Simulate a heart rhythm</h2>
+          <label for="sim-select">Scenario</label>
+          <div class="sim-row">
+            <select id="sim-select" class="sim-select"></select>
+            <button type="button" class="btn primary" id="sim-start">Simulate</button>
           </div>
-
-          <p class="timestamp">
-            Measured at:
-            <span id="reading-timestamp" aria-live="polite">No reading yet</span>
+          <p class="hint" id="sim-description"></p>
+          <p class="hint" id="sim-status" role="status" aria-live="polite"></p>
+          <p class="sim-note">
+            Starting a scenario clears the chart and the readings from the previous one.
+            These imitate how the heart <em>rate</em> behaves in each rhythm. They are
+            not an ECG and not a diagnosis.
           </p>
+        </section>
 
-          <!-- Filled from the FHIR Device that the readings reference (app.js). -->
-          <dl class="device-props" id="device-props" aria-label="Device" hidden></dl>
+        <section class="side-section side-note" aria-label="About this page">
+          <p>
+            Research and educational use only: not a medical device. Readings are kept
+            in memory by the service; the access token is not stored.
+          </p>
+        </section>
+      </aside>
 
-          <p class="status-line">
-            Connection status:
+      <main class="app" id="app-main">
+        <!-- Connection status, why it is not connected yet, and how many readings
+             were kept and rejected (#80). The counts open from the summary line. -->
+        <section class="card status-card" id="status-card" aria-label="Connection and readings">
+          <button type="button" class="status-summary" id="status-toggle"
+                  aria-expanded="false" aria-controls="reading-counts">
+            <span class="status-dot" id="status-dot" aria-hidden="true"></span>
             <strong id="connection-status" role="status" aria-live="polite">Not connected</strong>
-          </p>
-
-          <!-- How many readings were kept and rejected, and why (#80): counts only,
-               pushed by the server as "reading_counts" (app.js). -->
-          <p class="status-line" id="reading-counts" aria-live="polite" hidden></p>
+            <span class="status-counts" id="status-counts" aria-live="polite"></span>
+            <svg class="chev" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
 
           <!-- While the service keeps looking for the device: why it is not connected yet. -->
-          <p class="reading-note" id="connection-reason" role="status" aria-live="polite" hidden></p>
+          <p class="notice lv-warn status-note" id="connection-reason" role="status" aria-live="polite" hidden></p>
 
           <!-- Shown when a streaming device (heart rate, SpO2) is connected but nothing
                valid has arrived for a while. Not for cuffs, thermometers and scales,
                which send one reading per measurement. -->
-          <p class="reading-note" id="reading-note" role="status" aria-live="polite" hidden></p>
+          <p class="notice lv-warn status-note" id="reading-note" role="status" aria-live="polite" hidden></p>
+
+          <!-- Kept, and rejected by reason: counts only, pushed by the server as
+               "reading_counts" (app.js). -->
+          <ul class="notice-list status-list" id="reading-counts" hidden></ul>
         </section>
 
-        <!-- Live strip chart for a streaming vital sign (heart rate, SpO2), drawn by
-             app.js: a fixed time scale with 10-second gridlines that grows to the
-             right and scrolls sideways. Hidden for vitals measured one at a time. -->
-        <section class="card" id="chart-card" aria-labelledby="chart-heading" hidden>
-          <div class="card-head">
-            <h2 id="chart-heading">Live chart</h2>
-            <button type="button" class="secondary" id="chart-latest" hidden>Latest ›</button>
+        <!-- Live readings. Values are cleared while disconnected (FR-6). -->
+        <section class="card reading-card" id="reading-card" aria-labelledby="reading-heading">
+          <h2 id="reading-heading">Latest reading</h2>
+
+          <div class="reading-row">
+            <div class="reading-main">
+              <!-- What was measured, its value and unit: set by app.js from each
+                   Observation's LOINC code (blood pressure as systolic/diastolic). -->
+              <p class="reading-vital" id="reading-vital">
+                <span class="swatch" aria-hidden="true"></span>
+                <span id="reading-vital-name">Waiting for the first reading</span>
+              </p>
+              <div class="reading">
+                <span class="reading-value" id="reading-value" aria-live="polite">—</span>
+                <span class="reading-unit" id="reading-unit"></span>
+              </div>
+              <p class="timestamp" id="reading-timestamp" aria-live="polite">No reading yet</p>
+            </div>
+
+            <!-- Lowest, average and highest of the charted readings (streaming vitals only). -->
+            <dl class="chart-stats" id="chart-stats" hidden>
+              <div><dt>Lowest</dt><dd id="stat-min">—</dd></div>
+              <div><dt>Average</dt><dd id="stat-avg">—</dd></div>
+              <div><dt>Highest</dt><dd id="stat-max">—</dd></div>
+            </dl>
           </div>
-          <div
-            id="vital-chart"
-            class="chart"
-            role="img"
-            aria-label="Live chart. Scroll sideways for earlier readings."
-          ></div>
-          <dl class="chart-stats">
-            <div><dt>Lowest</dt><dd id="stat-min">—</dd></div>
-            <div><dt>Average</dt><dd id="stat-avg">—</dd></div>
-            <div><dt>Highest</dt><dd id="stat-max">—</dd></div>
-          </dl>
-        </section>
 
-        <!-- Mock-device simulator. Hidden unless the server runs --adapter mock (app.js). -->
-        <section class="card" id="sim-card" aria-labelledby="sim-heading" hidden>
-          <h2 id="sim-heading">Simulate a heart rhythm</h2>
-          <p class="sim-note">
-            Demo data from the mock device. Pick a scenario and press <strong>Simulate</strong>
-            to start it from the beginning; this clears the chart and the readings from the
-            previous scenario. These imitate how the heart <em>rate</em> behaves in each rhythm.
-            They are not an ECG and not a diagnosis.
-          </p>
-          <label for="sim-select">Scenario</label>
-          <div class="sim-row">
-            <select id="sim-select" class="sim-select"></select>
-            <button type="button" id="sim-start">Simulate</button>
+          <!-- Live strip chart for a streaming vital sign (heart rate, SpO2), drawn by
+               app.js: a fixed time scale with 10-second gridlines that grows to the
+               right and scrolls sideways. Hidden for vitals measured one at a time. -->
+          <div class="chart-card" id="chart-card" hidden>
+            <div class="chart-head">
+              <div class="legend">
+                <span><svg width="18" height="8" aria-hidden="true"><path class="legend-line" d="M1 4h16"/></svg><span id="chart-heading">Live chart</span></span>
+                <span><svg width="18" height="8" aria-hidden="true"><path class="legend-avg" d="M1 4h16"/></svg>Average</span>
+              </div>
+              <button type="button" class="btn small" id="chart-latest" hidden>Latest ›</button>
+            </div>
+            <div
+              id="vital-chart"
+              class="chart"
+              role="img"
+              aria-label="Live chart. Scroll sideways for earlier readings."
+            ></div>
           </div>
-          <p class="sim-description" id="sim-description"></p>
-          <p class="status-line">
-            <span id="sim-status" role="status" aria-live="polite"></span>
-          </p>
         </section>
-      </div>
 
-      <div class="app-side" id="app-side">
         <!-- The FHIR resources behind the readings, as the server sent them (app.js). -->
         <section class="card fhir-card" id="fhir-card" aria-labelledby="fhir-heading">
           <div class="card-head">
-            <h2 id="fhir-heading">FHIR resources</h2>
-            <button type="button" class="secondary" id="fhir-pause" aria-pressed="false">
+            <div>
+              <h2 id="fhir-heading">FHIR resources</h2>
+              <p class="fhir-note">
+                Each reading as the HL7 FHIR R4 Observation the server sent. Values that
+                changed since the previous reading are highlighted; select a
+                <code>Patient/…</code> or <code>Device/…</code> reference to open that
+                resource.
+              </p>
+            </div>
+            <button type="button" class="btn" id="fhir-pause" aria-pressed="false">
               Pause
             </button>
           </div>
-          <p class="fhir-note">
-            Each reading arrives as an HL7 FHIR R4 Observation, shown here exactly as the
-            server sent it. Values that changed since the previous reading are highlighted.
-            Select a <code>Patient/…</code> or <code>Device/…</code> reference to open that
-            resource.
-          </p>
           <nav class="fhir-trail" id="fhir-trail" aria-label="Open resources"></nav>
-          <pre class="json" id="fhir-json" tabindex="0"
-               aria-label="FHIR resource as JSON">Waiting for the first resource…</pre>
-          <h3 class="fhir-recent-heading">Recent readings</h3>
-          <ol class="fhir-recent" id="fhir-recent"></ol>
+          <div class="fhir-body">
+            <div class="fhir-recent-box">
+              <h3 class="fhir-recent-heading">Recent readings</h3>
+              <ol class="fhir-recent" id="fhir-recent"></ol>
+            </div>
+            <pre class="json" id="fhir-json" tabindex="0"
+                 aria-label="FHIR resource as JSON">Waiting for the first resource…</pre>
+          </div>
         </section>
-      </div>
-    </main>
+      </main>
+    </div>
   </div>
 
   <script src="app.js"></script>
