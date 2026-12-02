@@ -490,17 +490,9 @@ def main() -> None:
     """
     _configure_logging()
 
-    # ``--config`` selects which file the YAML tier reads and must be known
-    # before Settings is built, so resolve it via a small parse_known_args pass
-    # first (FR-CFG-6, design §4).  An explicit missing path fails loud here;
-    # any Settings() construction error (unknown key, malformed YAML, invalid
-    # timezone) propagates unmodified and aborts startup (design Error Handling).
-    config_path = _resolve_config_path()
-
-    # Fields are sourced from CLI init, the environment (VOF_ prefix), and
-    # config.yaml; see Settings for the precedence chain.
-    settings = Settings(_yaml_path=config_path)
-
+    # The arguments are parsed before Settings is built, so ``--help`` works
+    # whatever the config file contains. ``--adapter`` and ``--demo`` default to
+    # None and take the configured value below when not given (FR-CFG-2).
     parser = argparse.ArgumentParser(prog="vitals-on-fhir")
     parser.add_argument(
         "--config",
@@ -512,17 +504,18 @@ def main() -> None:
     )
     parser.add_argument(
         "--adapter",
-        default=settings.adapter,
+        default=None,
         help=(
             "Device adapter: 'mock', 'mock-bp', 'mock-spo2', 'mock-temp', "
             "'mock-weight', 'miband10', 'bp', 'spo2', 'temp', 'weight', or a "
-            "fully qualified 'package.module.ClassName'."
+            "fully qualified 'package.module.ClassName' (default: the configured "
+            "adapter, 'mock' unless set)."
         ),
     )
     parser.add_argument(
         "--demo",
         action=argparse.BooleanOptionalAction,
-        default=settings.demo_mode,
+        default=None,
         help=(
             "With no VOF_API_TOKEN, run a mock adapter without authentication "
             "(default: on). --no-demo makes a missing token a startup error."
@@ -530,9 +523,21 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    # ``--config`` selects which file the YAML tier reads. An explicit missing
+    # path fails loud here; any Settings() construction error (unknown key,
+    # malformed or non-mapping YAML, a directory, invalid timezone) propagates
+    # unmodified and aborts startup (design Error Handling).
+    config_path = _resolve_config_path()
+
+    # Fields are sourced from CLI init, the environment (VOF_ prefix), and
+    # config.yaml; see Settings for the precedence chain.
+    settings = Settings(_yaml_path=config_path)
+    adapter = args.adapter if args.adapter is not None else settings.adapter
+    demo_mode = args.demo if args.demo is not None else settings.demo_mode
+
     try:
-        authenticator = _build_authenticator(settings, args.adapter, demo_mode=args.demo)
+        authenticator = _build_authenticator(settings, adapter, demo_mode=demo_mode)
     except ValueError as exc:
         parser.error(str(exc))
 
-    asyncio.run(_run(settings, args.adapter, authenticator))
+    asyncio.run(_run(settings, adapter, authenticator))

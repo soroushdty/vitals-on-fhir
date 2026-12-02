@@ -16,7 +16,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from vitals_on_fhir.config import Settings, resolve_timezone
+from vitals_on_fhir.config import ConfigFileError, Settings, resolve_timezone
 
 #: The repository root, where ``.env.example`` lives.
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -369,15 +369,49 @@ def test_malformed_yaml_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         Settings()
 
 
-def test_top_level_list_yaml_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A top-level list (not a mapping) in ``config.yaml`` is rejected (FR-CFG-3)."""
+@pytest.mark.parametrize(
+    ("contents", "kind"),
+    [
+        ("- one\n- two\n", "list"),
+        ("- [hr_min, 5]\n", "list"),  # pairs that dict() would silently accept
+        ("just a string\n", "str"),
+        ("42\n", "int"),
+    ],
+    ids=["list", "list-of-pairs", "scalar", "number"],
+)
+def test_non_mapping_yaml_is_rejected_naming_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: str, kind: str
+) -> None:
+    """A ``config.yaml`` whose top level is not a mapping fails, naming the file (#54)."""
     _write_env(tmp_path, "VOF_API_TOKEN=test-token-do-not-use\n")
-    _write_yaml(tmp_path, "- one\n- two\n")
+    _write_yaml(tmp_path, contents)
     monkeypatch.chdir(tmp_path)
 
-    # A non-mapping document cannot be merged into the settings; startup fails
-    # loudly rather than silently falling back to defaults.
-    with pytest.raises(ValueError):
+    with pytest.raises(ConfigFileError) as exc_info:
+        Settings()
+
+    assert str(exc_info.value) == (
+        f"Config file {Path('config.yaml')} must be a mapping of setting names to "
+        f"values (for example 'hr_min: 40'), not a {kind}"
+    )
+
+
+def test_empty_yaml_is_a_noop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty ``config.yaml`` (or one with only comments) sets nothing."""
+    _write_yaml(tmp_path, "# nothing set yet\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert Settings().hr_min == 20.0
+
+
+def test_config_path_that_is_a_directory_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ``config.yaml`` directory fails, naming it, instead of contributing nothing (#54)."""
+    (tmp_path / "config.yaml").mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(ConfigFileError, match=r"^Config path config.yaml is a directory"):
         Settings()
 
 
