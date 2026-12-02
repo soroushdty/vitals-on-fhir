@@ -114,6 +114,9 @@ Every push and pull request must pass:
 2. `ruff format --check .` — the code is formatted
 3. `mypy src` — zero type errors (strict mode)
 4. `pytest -n auto` (fast suite, no `hardware` marker, in parallel) — all tests pass
+5. `conformance` (a separate job) — the HL7 FHIR validator reports no error for the
+   resources in `docs/examples/`, which must match what
+   `tools/make_conformance_examples.py` writes (`docs/conformance.md`)
 
 Tests marked `hardware` are excluded from CI by default (they require physical devices). The `hardware` marker must be registered in `pytest.ini` or `pyproject.toml`.
 

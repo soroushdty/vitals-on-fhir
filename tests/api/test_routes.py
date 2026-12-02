@@ -147,4 +147,6 @@ def test_device_provider_is_read_on_every_request() -> None:
     after = asyncio.run(read_device())
 
     assert "identifier" not in before
-    assert after["identifier"] == [{"system": "bluetooth_address", "value": "D9:AF:51:34:DC:33"}]
+    assert after["identifier"] == [
+        {"system": "http://hl7.org/fhir/sid/eui-48/bluetooth", "value": "D9-AF-51-34-DC-33"}
+    ]

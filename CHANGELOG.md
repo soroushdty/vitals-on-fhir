@@ -5,6 +5,32 @@ This file is permanent and is never truncated or rewritten. See `changelog-rules
 
 ---
 
+## [2026-12-02] — US Core conformance checked in CI
+
+The mappers proved each Observation is well-formed R4, not that it conforms to
+the US Core profile it declares; that was checked by hand with the HL7 FHIR
+validator (#17). CI now runs the validator over example resources produced by
+the code and fails on any error (#42). Its first run found that every Device
+failed base R4, because identifier systems were bare names (#10).
+
+- Added: `docs/examples/`, one Observation per vital sign (a blood-pressure
+  panel and a temperature with `bodySite` included), the Patient and each
+  simulated Device, written by `tools/make_conformance_examples.py`
+- Added: CI job `conformance`, HL7 FHIR validator 6.10.4 (checksum verified),
+  FHIR 4.0.1, US Core 9.0.0 and PHD IG 2.0.0, with the jar and packages cached;
+  `tools/summarize_validation.py` writes the per-file result to the job summary
+  and fails on any error
+- Added: `docs/conformance.md`, the pinned versions and where the result is;
+  the README scope table links to it
+- Added: `MockThermometerAdapter(body_site=...)`, a site reported with every reading
+- Fixed: `Device.identifier.system` is an absolute URI (#10 item 4), which the
+  validator required: a Bluetooth MAC uses the PHD IG's
+  `http://hl7.org/fhir/sid/eui-48/bluetooth` (value `AA-BB-CC-DD-EE-FF`), other
+  keys go under `https://github.com/soroushdty/vitals-on-fhir/identifier/`.
+  Consumers matching the old bare systems (`bluetooth_address`, `profile`,
+  `mock`) must use the new ones
+- Changed: steering `tech.md` (CI expectations) and `testing.md` describe the job
+
 ## [2026-12-02] — Simulated cuff backlog; every mock follows `VOF_MOCK_INTERVAL`
 
 There was no way to see store-and-forward without a real cuff: the mock's

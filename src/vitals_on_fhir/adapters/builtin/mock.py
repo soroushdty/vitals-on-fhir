@@ -24,7 +24,7 @@ from vitals_on_fhir.adapters.builtin.hr_scenarios import (
     Tick,
     scenario_infos,
 )
-from vitals_on_fhir.vitals.base import DeviceInfo, VitalSign
+from vitals_on_fhir.vitals.base import BodySite, DeviceInfo, VitalSign
 from vitals_on_fhir.vitals.builtin.blood_pressure import BloodPressure
 from vitals_on_fhir.vitals.builtin.body_temperature import BodyTemperature
 from vitals_on_fhir.vitals.builtin.body_weight import BodyWeight
@@ -577,6 +577,7 @@ class MockThermometerAdapter(DeviceAdapter):
     (implausible) value so the plausible-range validator can be exercised, or a
     reading whose source device reported Fahrenheit — emitted as the already-
     normalized Celsius equivalent, since a ``BodyTemperature`` is always Celsius.
+    An optional ``body_site`` is reported with every reading (ADR-0006).
     An optional ``count`` bounds how many readings are yielded (``None`` yields
     indefinitely until disconnected). Never imports ``bleak``.
     """
@@ -589,6 +590,7 @@ class MockThermometerAdapter(DeviceAdapter):
         *,
         interval: float = _DEFAULT_INTERVAL,
         count: int | None = None,
+        body_site: BodySite | None = None,
     ) -> None:
         """Create a mock health-thermometer adapter.
 
@@ -599,10 +601,13 @@ class MockThermometerAdapter(DeviceAdapter):
             interval: Seconds to sleep between yielded readings.
             count: Maximum number of readings to yield, or ``None`` to yield
                 indefinitely until ``disconnect`` is called.
+            body_site: Measurement site each reading reports, as a thermometer
+                that sends its Temperature Type does, or ``None`` for no site.
         """
         self._emission_mode = emission_mode
         self._interval = interval
         self._count = count
+        self._body_site = body_site
         self._state = ConnectionState.DISCONNECTED
 
     @property
@@ -655,6 +660,7 @@ class MockThermometerAdapter(DeviceAdapter):
             effective=datetime.now(UTC),
             device_id=self._device_id(),
             value=value,
+            body_site=self._body_site,
         )
 
     def _device_id(self) -> str:

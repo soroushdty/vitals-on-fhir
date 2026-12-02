@@ -23,3 +23,64 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src
       - run: uv run pytest -n auto
+
+  # US Core conformance (#42): the HL7 FHIR validator checks one Observation per
+  # vital sign, the Patient and each Device, from docs/examples/. A separate job,
+  # so the fast suite above does not wait for Java. See docs/conformance.md.
+  conformance:
+    runs-on: ubuntu-latest
+    env:
+      VALIDATOR_VERSION: "6.10.4"
+      VALIDATOR_SHA256: 1106b9d58f9e363e47bea7c4fc065841e5fc91fe9d062775c3bfdd212bd653cc
+      FHIR_VERSION: "4.0.1"
+      US_CORE: hl7.fhir.us.core#9.0.0
+      PHD: hl7.fhir.uv.phd#2.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - name: Regenerate the examples and check the committed ones are current
+        run: |
+          uv run python tools/make_conformance_examples.py
+          if [ -n "$(git status --porcelain -- docs/examples)" ]; then
+            git status --short -- docs/examples
+            echo "::error::docs/examples is out of date: run tools/make_conformance_examples.py"
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Cache the validator and the FHIR packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/hl7-validator
+            ~/.fhir/packages
+          key: hl7-validator-${{ env.VALIDATOR_VERSION }}-${{ env.FHIR_VERSION }}-${{ env.US_CORE }}-${{ env.PHD }}
+      - name: Download the validator
+        run: |
+          jar="$HOME/.cache/hl7-validator/validator_cli-$VALIDATOR_VERSION.jar"
+          if [ ! -f "$jar" ]; then
+            mkdir -p "$(dirname "$jar")"
+            curl -fsSL -o "$jar" \
+              "https://github.com/hapifhir/org.hl7.fhir.core/releases/download/$VALIDATOR_VERSION/validator_cli.jar"
+          fi
+          echo "$VALIDATOR_SHA256  $jar" | sha256sum --check -
+      - name: Validate against US Core
+        run: |
+          java -jar "$HOME/.cache/hl7-validator/validator_cli-$VALIDATOR_VERSION.jar" \
+            docs/examples/*.json \
+            -version "$FHIR_VERSION" -ig "$US_CORE" -ig "$PHD" \
+            -output validation-results.json
+      # The validator exits with 0 even when it reports errors; this step is the gate.
+      - name: Report the result (fails on any error)
+        if: ${{ !cancelled() }}
+        run: uv run python tools/summarize_validation.py validation-results.json | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: us-core-validation
+          path: validation-results.json
+          if-no-files-found: ignore

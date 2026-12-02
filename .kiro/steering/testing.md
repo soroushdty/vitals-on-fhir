@@ -111,6 +111,8 @@ When a test produces an `Observation`, assert:
 
 Do not re-implement FHIR validation — use `fhir.resources` model construction as the validation mechanism (construction raises on invalid resources).
 
+Conformance to the US Core profiles is checked by the CI `conformance` job, which runs the HL7 FHIR validator over `docs/examples/` (`docs/conformance.md`), not by the fast suite. A change to what the mappers or builders produce changes those files: regenerate them with `uv run python tools/make_conformance_examples.py` and commit them; `tests/tools/test_make_conformance_examples.py` fails until then. A new vital sign needs an entry in that script's `EXAMPLES`.
+
 ## API authentication tests
 
 In `tests/api/`, include at minimum:

@@ -19,7 +19,7 @@ from vitals_on_fhir.adapters.builtin.mock import (
     MockThermometerAdapter,
     ThermometerEmissionMode,
 )
-from vitals_on_fhir.vitals import BodyTemperature
+from vitals_on_fhir.vitals import BodySite, BodyTemperature
 
 
 class TestMockThermometerAdapterContract(DeviceAdapterContract):
@@ -85,3 +85,16 @@ def test_fahrenheit_source_mode_emits_normalized_celsius() -> None:
     assert reading.effective.tzinfo is not None
     low, high = BodyTemperature.plausible_range
     assert low < reading.value < high
+
+
+def test_reports_no_body_site_by_default() -> None:
+    """Without ``body_site`` the readings carry no site, like a thermometer that sends none."""
+    reading = asyncio.run(_first_reading(MockThermometerAdapter(count=1)))
+    assert reading.body_site is None
+
+
+def test_reports_the_configured_body_site() -> None:
+    """With ``body_site`` every reading reports that site (ADR-0006)."""
+    adapter = MockThermometerAdapter(count=1, body_site=BodySite.TYMPANUM)
+    reading = asyncio.run(_first_reading(adapter))
+    assert reading.body_site is BodySite.TYMPANUM

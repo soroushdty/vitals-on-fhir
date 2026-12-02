@@ -44,6 +44,8 @@ Each accepted heart-rate measurement becomes an Observation conforming to the [U
 
 `effectiveDateTime` is when the measurement was taken. `issued` is when `vitals-on-fhir` produced the Observation.
 
+An example of every resource the service produces, one Observation per vital sign included, is in [`examples/`](examples/). CI validates them against US Core; see [conformance.md](conformance.md).
+
 Every Observation is marked as patient-generated health data: the second `category` (`phd`, from the HL7 Personal Health Device IG) says it came from a personal health device through a gateway, and `performer` names the patient who took the reading. Readings from the mock adapters, and their Device, also carry the security label `HTEST` (`http://terminology.hl7.org/CodeSystem/v3-ActReason`, "test health data") in `meta.security`, so simulated data can't be mistaken for real measurements. See [ADR-0002](adr-0002-mark-patient-generated-and-simulated-observations.md).
 
 ## FHIR API (read-only)

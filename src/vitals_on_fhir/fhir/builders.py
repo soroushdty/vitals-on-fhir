@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from vitals_on_fhir.fhir.provenance import HTEST_SECURITY_LABEL
 from vitals_on_fhir.vitals.base import DeviceInfo
@@ -37,6 +38,16 @@ _CAPABILITY_STATEMENT_DATE = "2026-09-01"
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
+# Device identifier systems (#10). ``Identifier.system`` must be an absolute URI.
+# A Bluetooth MAC address uses the system the HL7 Personal Health Device IG 2.0.0
+# defines for it (PhdDevice ``btmacAddressIdentifier``), written as six dash-separated
+# hex pairs. Any other bare ``DeviceInfo.identifiers`` key is placed under this
+# project's namespace; a key that is already an absolute URI is used as is.
+BLUETOOTH_ADDRESS_SYSTEM = "http://hl7.org/fhir/sid/eui-48/bluetooth"
+LOCAL_IDENTIFIER_SYSTEM = "https://github.com/soroushdty/vitals-on-fhir/identifier/"
+_EUI48_RE = re.compile(r"[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}")
+_ABSOLUTE_URI_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:\S+")
+
 
 def _slugify(value: str) -> str:
     """Return a stable, URL-safe slug derived from *value*.
@@ -56,13 +67,28 @@ def _slugify(value: str) -> str:
     return slug or "device"
 
 
+def _device_identifier(key: str, value: str) -> dict[str, str]:
+    """Return the FHIR ``Identifier`` for one ``DeviceInfo.identifiers`` entry.
+
+    ``bluetooth_address`` holding a MAC address uses :data:`BLUETOOTH_ADDRESS_SYSTEM`
+    with the address as ``AA-BB-CC-DD-EE-FF``. A key that is an absolute URI is the
+    system itself. Any other key, including a ``bluetooth_address`` that is not a MAC
+    (macOS reports a per-host UUID instead), goes under :data:`LOCAL_IDENTIFIER_SYSTEM`.
+    """
+    if key == "bluetooth_address" and _EUI48_RE.fullmatch(value):
+        return {"system": BLUETOOTH_ADDRESS_SYSTEM, "value": value.replace(":", "-").upper()}
+    if _ABSOLUTE_URI_RE.fullmatch(key):
+        return {"system": key, "value": value}
+    return {"system": LOCAL_IDENTIFIER_SYSTEM + quote(key, safe=""), "value": value}
+
+
 def build_device(device_info: DeviceInfo) -> Device:
     """Construct a FHIR R4 Device resource from *device_info*.
 
     The Device ``id`` is a stable slug derived from ``device_info.model`` so it
     is deterministic across restarts within a session. Each entry in
-    ``device_info.identifiers`` becomes a FHIR ``identifier`` (its key is used
-    as the identifier ``system`` and its value as the identifier ``value``).
+    ``device_info.identifiers`` becomes a FHIR ``identifier`` whose ``system`` is
+    an absolute URI derived from the key (see :func:`_device_identifier`).
     A simulated device gets the ``HTEST`` security label.
 
     Args:
@@ -79,9 +105,7 @@ def build_device(device_info: DeviceInfo) -> Device:
         "manufacturer": device_info.manufacturer,
         "deviceName": [{"name": device_info.model, "type": "model-name"}],
     }
-    identifiers = [
-        {"system": system, "value": value} for system, value in device_info.identifiers.items()
-    ]
+    identifiers = [_device_identifier(key, value) for key, value in device_info.identifiers.items()]
     if identifiers:
         data["identifier"] = identifiers
     if device_info.simulated:

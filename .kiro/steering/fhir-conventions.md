@@ -96,6 +96,10 @@ A new `ScalarVital` subclass with correct metadata automatically produces a vali
 
 - The **Patient** resource is a minimal synthetic resource built from `VOF_PATIENT_ID`. It has `resourceType`, `id`, and no clinical data. `build_patient(patient_id)` in `fhir/builders.py` constructs it.
 - The **Device** resource is built from `DeviceInfo` (manufacturer, model, identifiers). `build_device(device_info)` in `fhir/builders.py` constructs it. The Device `id` is derived deterministically from `device_info` (e.g. slugified model name); it must be stable across restarts within a session.
+- Every `Device.identifier.system` is an absolute URI (#10); the validator reports a bare name as an error. `build_device` derives it from the `DeviceInfo.identifiers` key:
+  - `bluetooth_address` holding a MAC address → `http://hl7.org/fhir/sid/eui-48/bluetooth`, the system the HL7 Personal Health Device IG 2.0.0 defines for a Bluetooth MAC (PhdDevice `btmacAddressIdentifier`), with the value as six dash-separated upper-case hex pairs (`D9-AF-51-34-DC-33`). An address that is not a MAC (macOS reports a per-host UUID) is not labelled EUI-48.
+  - a key that is already an absolute URI → used as is, so an adapter can name a standard system itself.
+  - any other key (`mock`, `profile`, or a non-MAC `bluetooth_address`) → `https://github.com/soroushdty/vitals-on-fhir/identifier/<key>`, this project's namespace.
 - Both resources are constructed at startup in `cli.py` and passed to the mapper as reference strings (`"Patient/<id>"`, `"Device/<id>"`). They are not regenerated per observation.
 
 ## ID strategy
