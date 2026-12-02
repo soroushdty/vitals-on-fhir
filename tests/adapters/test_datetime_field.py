@@ -15,7 +15,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from vitals_on_fhir.adapters.datetime_field import TIMESTAMP_SIZE, decode_timestamp
+from vitals_on_fhir.adapters.datetime_field import (
+    TIMESTAMP_SIZE,
+    decode_timestamp,
+    timestamp_is_unknown,
+)
 
 
 def _field(year: int, month: int, day: int, hour: int, minute: int, second: int) -> bytes:
@@ -64,3 +68,27 @@ def test_offset_into_a_payload() -> None:
 
     assert result == datetime(2026, 3, 1, 23, 59, 59, tzinfo=ZoneInfo("America/Phoenix"))
     assert TIMESTAMP_SIZE == 7
+
+
+# --- A clock that was never set (#53, ADR-0007) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("fields", "unknown"),
+    [
+        ((0, 0, 0, 0, 0, 0), True),  # all zero: a clock never set
+        ((0, 7, 4, 9, 30, 0), True),  # year not known
+        ((2026, 0, 4, 9, 30, 0), True),  # month not known
+        ((2026, 7, 0, 9, 30, 0), True),  # day not known
+        ((2026, 7, 4, 0, 0, 0), False),  # midnight is a real time
+        ((2026, 13, 4, 9, 30, 0), False),  # reserved month: invalid, but not "unknown"
+        ((2026, 2, 30, 9, 30, 0), False),  # no such date: invalid, but not "unknown"
+    ],
+)
+def test_unknown_date_is_recognised(fields: tuple[int, ...], unknown: bool) -> None:
+    """Year, month or day 0 means "not known" (GSS Date Time); other bad dates are just invalid."""
+    data = _field(*fields)
+
+    assert timestamp_is_unknown(data, 0) is unknown
+    if unknown:
+        assert decode_timestamp(data, 0) is None

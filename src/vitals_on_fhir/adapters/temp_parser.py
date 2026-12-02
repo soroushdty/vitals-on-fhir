@@ -37,7 +37,12 @@ from datetime import datetime, tzinfo
 from typing import NamedTuple
 
 from vitals_on_fhir.adapters.ble import GattCharacteristicParser
-from vitals_on_fhir.adapters.datetime_field import TIMESTAMP_SIZE, decode_timestamp
+from vitals_on_fhir.adapters.datetime_field import (
+    TIMESTAMP_SIZE,
+    UNKNOWN_CLOCK_MESSAGE,
+    decode_timestamp,
+    timestamp_is_unknown,
+)
 from vitals_on_fhir.adapters.sfloat import FLOAT_SIZE, decode_float
 from vitals_on_fhir.vitals.base import BodySite, VitalSign
 from vitals_on_fhir.vitals.builtin.body_temperature import BodyTemperature
@@ -216,10 +221,13 @@ class TemperatureMeasurementParser(GattCharacteristicParser):
         if flags.timestamp_present:
             effective = decode_timestamp(data, _TIMESTAMP_OFFSET, self._tz)
             if effective is None:
-                _logger.debug(
-                    "Dropping temperature payload with invalid timestamp (%d bytes)",
-                    len(data),
-                )
+                if timestamp_is_unknown(data, _TIMESTAMP_OFFSET):
+                    _logger.info(UNKNOWN_CLOCK_MESSAGE, "body-temperature")
+                else:
+                    _logger.debug(
+                        "Dropping temperature payload with invalid timestamp (%d bytes)",
+                        len(data),
+                    )
                 return None
         else:
             effective = self._now()

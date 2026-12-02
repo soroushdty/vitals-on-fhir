@@ -16,6 +16,11 @@ per the project's local-home-monitoring assumption (documented in
 ``tz`` to interpret the zoneless device wall-clock value as being in that zone
 instead (the ``timezone`` configuration setting).
 
+A date the device says it does not know (year, month or day 0) means its
+clock was never set. A reading carrying one has no usable measurement time, so
+the parsers drop it and say why at ``INFO`` (:data:`UNKNOWN_CLOCK_MESSAGE`,
+ADR-0007), rather than give it a guessed time.
+
 Depends only on the Python standard library; introduces no cross-package
 dependency (it lives in the ``adapters`` package alongside its callers).
 """
@@ -25,6 +30,26 @@ from __future__ import annotations
 from datetime import datetime, tzinfo
 
 TIMESTAMP_SIZE = 7  # bytes
+
+#: ``INFO`` message for a reading dropped because the device's clock is not set;
+#: ``%s`` is the kind of reading. It names no value (NFR-5).
+UNKNOWN_CLOCK_MESSAGE = (
+    "Skipping a %s reading: the device's clock is not set (it reports an unknown "
+    "date). Set its clock, for example in the device's app."
+)
+
+
+def timestamp_is_unknown(data: bytes, offset: int) -> bool:
+    """Return ``True`` if the date-time at *offset* says the date is not known.
+
+    In the Date Time characteristic (``org.bluetooth.characteristic.date_time``)
+    a Year, Month or Day of 0 "means that the [field] is not known"; Hours,
+    Minutes and Seconds have no such value. A device whose clock was never set
+    reports an unknown date. The caller must ensure at least seven bytes are
+    available at *offset*.
+    """
+    year = int.from_bytes(data[offset : offset + 2], byteorder="little", signed=False)
+    return year == 0 or data[offset + 2] == 0 or data[offset + 3] == 0
 
 
 def decode_timestamp(data: bytes, offset: int, tz: tzinfo | None = None) -> datetime | None:

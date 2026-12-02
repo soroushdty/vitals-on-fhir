@@ -26,6 +26,7 @@ Protocol knowledge must be cited here, not only in code comments.
 - [ADR-0004](adr-0004-attribute-multi-user-device-readings.md) — record only the configured user's readings from multi-user cuffs and scales (`VOF_DEVICE_USER_ID`); the device user ID is compared, never kept.
 - [ADR-0005](adr-0005-honour-device-reported-measurement-status.md) — reject BP and SpO2 readings the device reports as untrustworthy or not final (`device_issues`); irregular pulse is accepted.
 - [ADR-0006](adr-0006-temperature-measurement-site.md) — carry the thermometer's reported measurement site into `Observation.bodySite` as a SNOMED CT concept; omit it when no specific site is known.
+- [ADR-0007](adr-0007-store-and-forward-timestamps.md) — drop a reading whose device clock is not set (unknown date), saying why at INFO; keep re-sends of untimestamped readings (they cannot be told from new ones); reject a naive `effective`.
 
 ## Briefs
 

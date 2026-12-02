@@ -34,15 +34,23 @@ interpreted as the host's local time and returned timezone-aware.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import datetime, tzinfo
 from typing import NamedTuple
 
 from vitals_on_fhir.adapters.ble import GattCharacteristicParser
-from vitals_on_fhir.adapters.datetime_field import TIMESTAMP_SIZE, decode_timestamp
+from vitals_on_fhir.adapters.datetime_field import (
+    TIMESTAMP_SIZE,
+    UNKNOWN_CLOCK_MESSAGE,
+    decode_timestamp,
+    timestamp_is_unknown,
+)
 from vitals_on_fhir.adapters.sfloat import SFLOAT_SIZE, decode_sfloat
 from vitals_on_fhir.vitals.base import DeviceIssue, DeviceUserMatch, VitalSign
 from vitals_on_fhir.vitals.builtin.blood_pressure import BloodPressure
+
+_logger = logging.getLogger(__name__)
 
 __all__ = [
     "BloodPressureMeasurementParser",
@@ -219,8 +227,16 @@ class BloodPressureMeasurementParser(GattCharacteristicParser):
 
         if flags.timestamp_present:
             # Timestamp follows the three mandatory SFLOATs (offset 7).
-            effective = decode_timestamp(data, 1 + 3 * SFLOAT_SIZE, self._tz)
+            offset = 1 + 3 * SFLOAT_SIZE
+            effective = decode_timestamp(data, offset, self._tz)
             if effective is None:
+                if timestamp_is_unknown(data, offset):
+                    _logger.info(UNKNOWN_CLOCK_MESSAGE, "blood-pressure")
+                else:
+                    _logger.debug(
+                        "Dropping blood-pressure payload with invalid timestamp (%d bytes)",
+                        len(data),
+                    )
                 return None
         else:
             effective = self._now()
